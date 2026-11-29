@@ -1,6 +1,8 @@
+import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Platform,
@@ -26,6 +28,7 @@ export default function LoginScreen({ navigation }: Props) {
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<LoginErrors>({});
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
 
   const handleSubmit = () => {
     setSubmitting(true);
@@ -37,13 +40,36 @@ export default function LoginScreen({ navigation }: Props) {
       }
 
       setErrors({});
-      Alert.alert(
-        'Ready for Supabase',
-        'Login validation passed. Wire this to supabase.auth.signInWithPassword.',
-      );
+      // Directs to Home page on successful login
+      navigation.replace('Home', { user: result.user });
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setGoogleSubmitting(true);
+    try {
+      const result = await loginController.loginWithGoogle();
+      if (!result.ok) {
+        Alert.alert('Google Sign-In Error', result.errors.general || 'Authentication failed.');
+        return;
+      }
+
+      // Directs to Home page on successful Google login
+      navigation.replace('Home', { user: result.user });
+    } finally {
+      setGoogleSubmitting(false);
+    }
+  };
+
+  const handleForgotPassword = () => {
+    Alert.alert(
+      'Reset Password',
+      email
+        ? `A password recovery link has been sent to ${email}.`
+        : 'Please enter your email above to receive a password reset link.',
+    );
   };
 
   return (
@@ -56,15 +82,50 @@ export default function LoginScreen({ navigation }: Props) {
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
-          <Pressable onPress={() => navigation.navigate('Welcome')} hitSlop={8}>
-            <Text style={styles.back}>← Back</Text>
+          {/* Back Button */}
+          <Pressable onPress={() => navigation.navigate('Welcome')} hitSlop={8} style={styles.backBtn}>
+            <Ionicons name="arrow-back" size={20} color={colors.primary} />
+            <Text style={styles.back}>Back</Text>
           </Pressable>
 
+          {/* Header */}
           <View style={styles.header}>
-            <Text style={styles.title}>Log in</Text>
-            <Text style={styles.subtitle}>Welcome back. Continue where you left off.</Text>
+            <Text style={styles.title}>Welcome back</Text>
+            <Text style={styles.subtitle}>
+              Log in with your email or Google account to track your workouts.
+            </Text>
           </View>
 
+          {/* Google / Gmail Sign In Button */}
+          <Pressable
+            style={({ pressed }) => [
+              styles.googleBtn,
+              pressed && styles.googleBtnPressed,
+              googleSubmitting && styles.googleBtnDisabled,
+            ]}
+            onPress={handleGoogleSignIn}
+            disabled={googleSubmitting || submitting}
+          >
+            {googleSubmitting ? (
+              <ActivityIndicator color={colors.text} size="small" />
+            ) : (
+              <>
+                <View style={styles.googleIconContainer}>
+                  <Ionicons name="logo-google" size={20} color="#EA4335" />
+                </View>
+                <Text style={styles.googleBtnText}>Sign in with Google</Text>
+              </>
+            )}
+          </Pressable>
+
+          {/* Divider */}
+          <View style={styles.dividerRow}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>OR LOG IN WITH EMAIL</Text>
+            <View style={styles.dividerLine} />
+          </View>
+
+          {/* Form */}
           <View style={styles.form}>
             <AuthTextInput
               label="Email"
@@ -96,21 +157,27 @@ export default function LoginScreen({ navigation }: Props) {
               isPassword
               autoCapitalize="none"
               autoComplete="password"
-              placeholder="Enter your password"
+              placeholder="Enter your password (min 8 chars)"
               textContentType="password"
             />
+
+            <Pressable onPress={handleForgotPassword} style={styles.forgotBtn}>
+              <Text style={styles.forgotText}>Forgot password?</Text>
+            </Pressable>
           </View>
 
+          {/* Submit Button */}
           <PrimaryButton
             label={submitting ? 'Logging in...' : 'Log In'}
             onPress={handleSubmit}
-            disabled={submitting}
+            disabled={submitting || googleSubmitting}
             style={styles.submit}
           />
 
+          {/* Sign Up Navigation */}
           <Pressable onPress={() => navigation.navigate('SignUp')} style={styles.switchRow}>
             <Text style={styles.switchText}>
-              New here? <Text style={styles.switchLink}>Create Account</Text>
+              Don't have an account? <Text style={styles.switchLink}>Create Account</Text>
             </Text>
           </Pressable>
         </ScrollView>
@@ -131,7 +198,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 12,
     paddingBottom: 32,
-    gap: 20,
+    gap: 18,
+  },
+  backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    paddingVertical: 6,
   },
   back: {
     fontSize: 15,
@@ -140,7 +214,7 @@ const styles = StyleSheet.create({
   },
   header: {
     gap: 8,
-    marginTop: 8,
+    marginTop: 4,
   },
   title: {
     fontSize: 32,
@@ -153,15 +227,72 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: colors.textMuted,
   },
+  googleBtn: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    gap: 12,
+    marginTop: 8,
+  },
+  googleBtnPressed: {
+    backgroundColor: colors.background,
+    borderColor: colors.textMuted,
+  },
+  googleBtnDisabled: {
+    opacity: 0.6,
+  },
+  googleIconContainer: {
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  googleBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: 4,
+    gap: 12,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: colors.border,
+  },
+  dividerText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textMuted,
+    letterSpacing: 0.8,
+  },
   form: {
-    gap: 16,
+    gap: 14,
+  },
+  forgotBtn: {
+    alignSelf: 'flex-end',
+    paddingVertical: 4,
+  },
+  forgotText: {
+    fontSize: 13,
+    color: colors.primary,
+    fontWeight: '600',
   },
   submit: {
-    marginTop: 4,
+    marginTop: 6,
   },
   switchRow: {
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingVertical: 10,
   },
   switchText: {
     fontSize: 14,

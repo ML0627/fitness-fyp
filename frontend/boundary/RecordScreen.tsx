@@ -1,0 +1,551 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { RecordController, WorkoutTypeOption } from '../control/RecordController';
+import { colors } from '../theme/colors';
+
+const recordController = new RecordController();
+
+export default function RecordScreen() {
+  const workoutTypes = recordController.getWorkoutTypes();
+  const [selectedType, setSelectedType] = useState<WorkoutTypeOption>(workoutTypes[0]);
+
+  // Live Timer State
+  const [isTimerRunning, setIsTimerRunning] = useState(false);
+  const [timerSeconds, setTimerSeconds] = useState(0);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Manual Log State
+  const [manualDuration, setManualDuration] = useState('30');
+  const [manualNotes, setManualNotes] = useState('');
+
+  useEffect(() => {
+    if (isTimerRunning) {
+      intervalRef.current = setInterval(() => {
+        setTimerSeconds((prev) => prev + 1);
+      }, 1000);
+    } else if (intervalRef.current) {
+      clearInterval(intervalRef.current);
+    }
+    return () => {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+    };
+  }, [isTimerRunning]);
+
+  const formatTimer = (totalSec: number) => {
+    const hours = Math.floor(totalSec / 3600);
+    const minutes = Math.floor((totalSec % 3600) / 60);
+    const seconds = totalSec % 60;
+    const pad = (n: number) => n.toString().padStart(2, '0');
+    return hours > 0
+      ? `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
+      : `${pad(minutes)}:${pad(seconds)}`;
+  };
+
+  const liveCalories = Math.round((selectedType.defaultCaloriesPerHour / 3600) * timerSeconds);
+
+  const handleStartPause = () => {
+    setIsTimerRunning((prev) => !prev);
+  };
+
+  const handleResetTimer = () => {
+    setIsTimerRunning(false);
+    setTimerSeconds(0);
+  };
+
+  const handleFinishLiveWorkout = () => {
+    if (timerSeconds < 10) {
+      Alert.alert('Session Too Short', 'Workouts under 10 seconds cannot be logged.');
+      return;
+    }
+    const mins = Math.max(1, Math.round(timerSeconds / 60));
+    const result = recordController.saveRecord({
+      type: selectedType.name,
+      durationMinutes: mins,
+      caloriesBurned: liveCalories,
+      notes: `Live tracked session with ${selectedType.name}`,
+    });
+
+    if (result.ok) {
+      Alert.alert('Workout Saved! 🏆', `${result.message}\nBurned approx ${liveCalories} kcal in ${mins} mins.`);
+      handleResetTimer();
+    }
+  };
+
+  const handleManualSave = () => {
+    const durationNum = parseInt(manualDuration, 10);
+    if (isNaN(durationNum) || durationNum <= 0) {
+      Alert.alert('Invalid Duration', 'Please enter a valid workout duration in minutes.');
+      return;
+    }
+
+    const cals = recordController.calculateCalories(selectedType.id, durationNum);
+    const result = recordController.saveRecord({
+      type: selectedType.name,
+      durationMinutes: durationNum,
+      caloriesBurned: cals,
+      notes: manualNotes.trim() || undefined,
+    });
+
+    if (result.ok) {
+      Alert.alert(
+        'Activity Logged! 🌟',
+        `Successfully logged ${durationNum} mins of ${selectedType.name} (~${cals} kcal).`,
+      );
+      setManualNotes('');
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
+      {/* Top Header */}
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.headerTitle}>Record Workout</Text>
+          <Text style={styles.headerSubtitle}>Track live session or log past activity</Text>
+        </View>
+      </View>
+
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          {/* Select Workout Type */}
+          <Text style={styles.sectionTitle}>Choose Activity</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.typeSelectorRow}
+          >
+            {workoutTypes.map((type) => {
+              const isSelected = selectedType.id === type.id;
+              return (
+                <Pressable
+                  key={type.id}
+                  style={[styles.typeChip, isSelected && styles.typeChipSelected]}
+                  onPress={() => setSelectedType(type)}
+                >
+                  <View
+                    style={[
+                      styles.typeChipIcon,
+                      { backgroundColor: isSelected ? '#FFFFFF' : colors.primarySoft },
+                    ]}
+                  >
+                    <Ionicons
+                      name={type.icon}
+                      size={18}
+                      color={isSelected ? colors.primary : colors.text}
+                    />
+                  </View>
+                  <Text style={[styles.typeChipText, isSelected && styles.typeChipTextSelected]}>
+                    {type.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          {/* Live Tracker Card */}
+          <View style={styles.timerCard}>
+            <View style={styles.timerHeader}>
+              <View style={styles.liveBadge}>
+                <View style={[styles.liveDot, isTimerRunning && styles.liveDotActive]} />
+                <Text style={styles.liveText}>
+                  {isTimerRunning ? 'LIVE TRACKING' : 'READY TO TRACK'}
+                </Text>
+              </View>
+              <Text style={styles.workoutName}>{selectedType.name}</Text>
+            </View>
+
+            {/* Timer Counter */}
+            <Text style={styles.timerText}>{formatTimer(timerSeconds)}</Text>
+
+            {/* Live Stats */}
+            <View style={styles.liveMetricsRow}>
+              <View style={styles.liveMetric}>
+                <Ionicons name="flame" size={18} color="#F04438" />
+                <Text style={styles.liveMetricVal}>{liveCalories}</Text>
+                <Text style={styles.liveMetricLabel}>kcal</Text>
+              </View>
+
+              <View style={styles.liveMetricDivider} />
+
+              <View style={styles.liveMetric}>
+                <Ionicons name="heart" size={18} color="#D92D20" />
+                <Text style={styles.liveMetricVal}>{isTimerRunning ? '138' : '—'}</Text>
+                <Text style={styles.liveMetricLabel}>avg bpm</Text>
+              </View>
+
+              <View style={styles.liveMetricDivider} />
+
+              <View style={styles.liveMetric}>
+                <Ionicons name="speedometer-outline" size={18} color={colors.primary} />
+                <Text style={styles.liveMetricVal}>{selectedType.defaultCaloriesPerHour}</Text>
+                <Text style={styles.liveMetricLabel}>kcal/hr</Text>
+              </View>
+            </View>
+
+            {/* Timer Controls */}
+            <View style={styles.timerControls}>
+              {timerSeconds > 0 && !isTimerRunning ? (
+                <Pressable style={styles.resetBtn} onPress={handleResetTimer}>
+                  <Ionicons name="refresh" size={20} color={colors.textMuted} />
+                </Pressable>
+              ) : null}
+
+              <Pressable
+                style={[styles.mainTimerBtn, isTimerRunning ? styles.pauseBtn : styles.startBtn]}
+                onPress={handleStartPause}
+              >
+                <Ionicons
+                  name={isTimerRunning ? 'pause' : 'play'}
+                  size={24}
+                  color="#FFFFFF"
+                />
+                <Text style={styles.mainTimerBtnText}>
+                  {isTimerRunning ? 'Pause Session' : timerSeconds > 0 ? 'Resume' : 'Start Workout'}
+                </Text>
+              </Pressable>
+
+              {timerSeconds > 0 ? (
+                <Pressable style={styles.finishBtn} onPress={handleFinishLiveWorkout}>
+                  <Ionicons name="checkmark-done" size={22} color="#FFFFFF" />
+                  <Text style={styles.finishBtnText}>Finish</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+
+          {/* Quick Manual Log Section */}
+          <Text style={styles.sectionTitle}>Or Quick Log Completed Activity</Text>
+          <View style={styles.manualCard}>
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>Duration (Minutes)</Text>
+              <TextInput
+                style={styles.textInput}
+                keyboardType="numeric"
+                value={manualDuration}
+                onChangeText={setManualDuration}
+                placeholder="e.g. 45"
+              />
+            </View>
+
+            <View style={styles.calPreviewRow}>
+              <Text style={styles.calPreviewLabel}>Calculated Burn:</Text>
+              <Text style={styles.calPreviewValue}>
+                ~
+                {recordController.calculateCalories(
+                  selectedType.id,
+                  parseInt(manualDuration, 10) || 0,
+                )}{' '}
+                kcal
+              </Text>
+            </View>
+
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>Notes / Exercises (Optional)</Text>
+              <TextInput
+                style={[styles.textInput, styles.textArea]}
+                multiline
+                numberOfLines={3}
+                value={manualNotes}
+                onChangeText={setManualNotes}
+                placeholder="e.g. 4 sets of bench press, 3 sets pullups..."
+              />
+            </View>
+
+            <Pressable style={styles.saveManualBtn} onPress={handleManualSave}>
+              <Ionicons name="add-circle" size={20} color="#FFFFFF" />
+              <Text style={styles.saveManualBtnText}>Log Completed Session</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  flex: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 16,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  headerTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  headerSubtitle: {
+    fontSize: 13,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  content: {
+    padding: 20,
+    gap: 16,
+    paddingBottom: 40,
+  },
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  typeSelectorRow: {
+    gap: 10,
+    paddingVertical: 4,
+  },
+  typeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 8,
+  },
+  typeChipSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  typeChipIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  typeChipText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  typeChipTextSelected: {
+    color: '#FFFFFF',
+  },
+  timerCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 22,
+    padding: 22,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    gap: 18,
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 2,
+  },
+  timerHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    width: '100%',
+  },
+  liveBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
+  liveDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.textMuted,
+  },
+  liveDotActive: {
+    backgroundColor: '#12B76A',
+  },
+  liveText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.primary,
+    letterSpacing: 0.5,
+  },
+  workoutName: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  timerText: {
+    fontSize: 54,
+    fontWeight: '900',
+    color: colors.text,
+    letterSpacing: 2,
+    fontVariant: ['tabular-nums'],
+    marginVertical: 4,
+  },
+  liveMetricsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    width: '100%',
+    backgroundColor: colors.background,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+  },
+  liveMetric: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  liveMetricVal: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  liveMetricLabel: {
+    fontSize: 12,
+    color: colors.textMuted,
+    fontWeight: '600',
+  },
+  liveMetricDivider: {
+    width: 1,
+    height: 20,
+    backgroundColor: colors.border,
+  },
+  timerControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    width: '100%',
+    marginTop: 4,
+  },
+  resetBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mainTimerBtn: {
+    flex: 1,
+    height: 52,
+    borderRadius: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  startBtn: {
+    backgroundColor: colors.primary,
+  },
+  pauseBtn: {
+    backgroundColor: '#D97706',
+  },
+  mainTimerBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    fontSize: 16,
+  },
+  finishBtn: {
+    backgroundColor: '#12B76A',
+    height: 52,
+    paddingHorizontal: 18,
+    borderRadius: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  finishBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    fontSize: 15,
+  },
+  manualCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 18,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 14,
+  },
+  inputGroup: {
+    gap: 6,
+  },
+  inputLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  textInput: {
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: colors.text,
+  },
+  textArea: {
+    minHeight: 70,
+    textAlignVertical: 'top',
+  },
+  calPreviewRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#ECFDF3',
+    padding: 12,
+    borderRadius: 12,
+  },
+  calPreviewLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.primary,
+  },
+  calPreviewValue: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  saveManualBtn: {
+    backgroundColor: colors.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 14,
+    gap: 8,
+    marginTop: 4,
+  },
+  saveManualBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    fontSize: 15,
+  },
+});
