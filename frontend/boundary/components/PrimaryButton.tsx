@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, ViewStyle } from 'react-native';
+import { Pressable, StyleProp, StyleSheet, Text, ViewStyle } from 'react-native';
 import { colors } from '../../theme/colors';
 
 type PrimaryButtonProps = {
@@ -6,8 +6,9 @@ type PrimaryButtonProps = {
   onPress: () => void;
   variant?: 'solid' | 'outline';
   disabled?: boolean;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
 };
+
 
 export default function PrimaryButton({
   label,
