@@ -1,0 +1,540 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useMemo } from 'react';
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { HomeController } from '../control/HomeController';
+import { User } from '../entity/User';
+import { colors } from '../theme/colors';
+
+interface HomeScreenProps {
+  navigation?: any;
+  route?: {
+    params?: {
+      user?: User;
+    };
+  };
+}
+
+const homeController = new HomeController();
+
+export default function HomeScreen({ navigation, route }: HomeScreenProps) {
+  const user = route?.params?.user;
+  const userName = user?.name || 'Athlete';
+  const userEmail = user?.email || 'athlete@clubfit.com';
+
+  const dailyStats = useMemo(() => homeController.getDailyStats(user), [user]);
+  const recommendedWorkouts = useMemo(() => homeController.getRecommendedWorkouts(user), [user]);
+
+  const goalLabels: Record<string, string> = {
+    weight_loss: 'Weight Loss',
+    build_muscle: 'Build Muscle',
+    stay_fit: 'Stay Fit & Healthy',
+    improve_endurance: 'Improve Endurance',
+    increase_strength: 'Strength Training',
+  };
+
+  const activityLabels: Record<string, string> = {
+    sedentary: 'Sedentary',
+    lightly_active: 'Lightly Active',
+    moderately_active: 'Moderately Active',
+    very_active: 'Very Active',
+  };
+
+  const displayGoal = user?.fitnessGoal ? goalLabels[user.fitnessGoal] || user.fitnessGoal : 'General Fitness';
+  const displayActivity = user?.activityLevel ? activityLabels[user.activityLevel] || user.activityLevel : 'Active';
+
+  const handleLogout = () => {
+    Alert.alert(
+      'Log Out',
+      'Are you sure you want to log out of ClubFit?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Log Out',
+          style: 'destructive',
+          onPress: () => {
+            if (navigation?.reset) {
+              navigation.reset({
+                index: 0,
+                routes: [{ name: 'Welcome' }],
+              });
+            } else if (navigation?.navigate) {
+              navigation.navigate('Welcome');
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleRoutinePress = (title: string, duration: number, cal: number) => {
+    Alert.alert(
+      title,
+      `Duration: ${duration} mins\nEstimated Burn: ${cal} kcal\n\nWould you like to start this workout now?`,
+      [
+        { text: 'Close', style: 'cancel' },
+        {
+          text: 'Start Workout',
+          onPress: () => {
+            if (navigation?.navigate) {
+              navigation.navigate('Record', { routine: title });
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
+      {/* Top Header */}
+      <View style={styles.header}>
+        <View style={styles.userSection}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>
+              {userName.slice(0, 2).toUpperCase()}
+            </Text>
+          </View>
+          <View>
+            <Text style={styles.greeting}>Welcome back 👋</Text>
+            <Text style={styles.userName}>{userName}</Text>
+          </View>
+        </View>
+
+        <Pressable
+          onPress={handleLogout}
+          hitSlop={10}
+          style={styles.logoutBtn}
+          accessibilityLabel="Log Out"
+        >
+          <Ionicons name="log-out-outline" size={22} color={colors.textMuted} />
+        </Pressable>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* User Profile Summary Card */}
+        <View style={styles.profileCard}>
+          <View style={styles.profileHeader}>
+            <View>
+              <Text style={styles.profileCardTitle}>Your Fitness Plan</Text>
+              <Text style={styles.profileCardSubtitle}>{userEmail}</Text>
+            </View>
+            <View style={styles.badgePdpa}>
+              <Ionicons name="shield-checkmark" size={14} color={colors.primary} />
+              <Text style={styles.badgePdpaText}>PDPA Protected</Text>
+            </View>
+          </View>
+
+          <View style={styles.metricsRow}>
+            <View style={styles.metricItem}>
+              <Text style={styles.metricLabel}>Goal</Text>
+              <Text style={styles.metricValue}>{displayGoal}</Text>
+            </View>
+            <View style={styles.metricDivider} />
+            <View style={styles.metricItem}>
+              <Text style={styles.metricLabel}>Activity</Text>
+              <Text style={styles.metricValue}>{displayActivity}</Text>
+            </View>
+            <View style={styles.metricDivider} />
+            <View style={styles.metricItem}>
+              <Text style={styles.metricLabel}>Height / Weight</Text>
+              <Text style={styles.metricValue}>
+                {user?.height ? `${user.height} cm` : '—'} / {user?.weight ? `${user.weight} kg` : '—'}
+              </Text>
+            </View>
+          </View>
+
+          {user?.bmi ? (
+            <View style={styles.bmiBadge}>
+              <Text style={styles.bmiText}>
+                BMI: <Text style={styles.bmiHighlight}>{user.bmi}</Text>
+                {user.bmi < 18.5 ? ' (Underweight)' : user.bmi < 25 ? ' (Normal Weight)' : ' (Overweight)'}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
+        {/* Daily Stats Overview */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Today's Activity</Text>
+          <Text style={styles.sectionDate}>
+            {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+          </Text>
+        </View>
+
+        <View style={styles.statsGrid}>
+          {/* Calories */}
+          <View style={styles.statCard}>
+            <View style={[styles.statIconBg, { backgroundColor: '#FEF3F2' }]}>
+              <Ionicons name="flame" size={20} color="#F04438" />
+            </View>
+            <Text style={styles.statValue}>
+              {dailyStats.caloriesBurned} <Text style={styles.statUnit}>kcal</Text>
+            </Text>
+            <Text style={styles.statLabel}>Target: {dailyStats.caloriesTarget} kcal</Text>
+            <View style={styles.progressBarBg}>
+              <View
+                style={[
+                  styles.progressBarFill,
+                  {
+                    width: `${Math.min(100, Math.round((dailyStats.caloriesBurned / dailyStats.caloriesTarget) * 100))}%`,
+                    backgroundColor: '#F04438',
+                  },
+                ]}
+              />
+            </View>
+          </View>
+
+          {/* Active Minutes */}
+          <View style={styles.statCard}>
+            <View style={[styles.statIconBg, { backgroundColor: '#ECFDF3' }]}>
+              <Ionicons name="time" size={20} color={colors.primary} />
+            </View>
+            <Text style={styles.statValue}>
+              {dailyStats.activeMinutes} <Text style={styles.statUnit}>min</Text>
+            </Text>
+            <Text style={styles.statLabel}>Target: {dailyStats.activeMinutesTarget} min</Text>
+            <View style={styles.progressBarBg}>
+              <View
+                style={[
+                  styles.progressBarFill,
+                  {
+                    width: `${Math.min(100, Math.round((dailyStats.activeMinutes / dailyStats.activeMinutesTarget) * 100))}%`,
+                    backgroundColor: colors.primary,
+                  },
+                ]}
+              />
+            </View>
+          </View>
+
+          {/* Steps */}
+          <View style={styles.statCard}>
+            <View style={[styles.statIconBg, { backgroundColor: '#EFF8FF' }]}>
+              <Ionicons name="footsteps" size={20} color="#175CD3" />
+            </View>
+            <Text style={styles.statValue}>
+              {dailyStats.steps.toLocaleString()} <Text style={styles.statUnit}>steps</Text>
+            </Text>
+            <Text style={styles.statLabel}>Daily Goal: {dailyStats.stepsTarget.toLocaleString()}</Text>
+            <View style={styles.progressBarBg}>
+              <View
+                style={[
+                  styles.progressBarFill,
+                  {
+                    width: `${Math.min(100, Math.round((dailyStats.steps / dailyStats.stepsTarget) * 100))}%`,
+                    backgroundColor: '#175CD3',
+                  },
+                ]}
+              />
+            </View>
+          </View>
+
+          {/* Water */}
+          <View style={styles.statCard}>
+            <View style={[styles.statIconBg, { backgroundColor: '#F0F9FF' }]}>
+              <Ionicons name="water" size={20} color="#026AA2" />
+            </View>
+            <Text style={styles.statValue}>
+              {dailyStats.waterLiters} <Text style={styles.statUnit}>L</Text>
+            </Text>
+            <Text style={styles.statLabel}>Target: {dailyStats.waterTarget} L</Text>
+            <View style={styles.progressBarBg}>
+              <View
+                style={[
+                  styles.progressBarFill,
+                  {
+                    width: `${Math.min(100, Math.round((dailyStats.waterLiters / dailyStats.waterTarget) * 100))}%`,
+                    backgroundColor: '#026AA2',
+                  },
+                ]}
+              />
+            </View>
+          </View>
+        </View>
+
+        {/* Today's Suggested Routines */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>Today's Recommended Routines</Text>
+          <Text style={styles.sectionDate}>Personalized</Text>
+        </View>
+
+        <View style={styles.routinesList}>
+          {recommendedWorkouts.map((workout) => {
+            const isCardio = workout.category === 'Cardio';
+            const isMobility = workout.category === 'Mobility';
+            const iconName = isCardio ? 'fitness' : isMobility ? 'body' : 'barbell';
+            const iconBg = isCardio ? '#FEF3F2' : isMobility ? '#FEF0C7' : colors.primarySoft;
+            const iconColor = isCardio ? '#F04438' : isMobility ? '#B54708' : colors.primary;
+
+            return (
+              <Pressable
+                key={workout.id}
+                style={styles.routineCard}
+                onPress={() => handleRoutinePress(workout.title, workout.durationMinutes, workout.caloriesEstimate)}
+              >
+                <View style={[styles.routineIcon, { backgroundColor: iconBg }]}>
+                  <Ionicons name={iconName} size={24} color={iconColor} />
+                </View>
+                <View style={styles.routineInfo}>
+                  <Text style={styles.routineTitle}>{workout.title}</Text>
+                  <Text style={styles.routineSub}>
+                    {workout.durationMinutes} mins • {workout.intensity} • ~{workout.caloriesEstimate} kcal
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+              </Pressable>
+            );
+          })}
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 16,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  userSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#123628',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    fontSize: 16,
+  },
+  greeting: {
+    fontSize: 13,
+    color: colors.textMuted,
+    fontWeight: '500',
+  },
+  userName: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  logoutBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  content: {
+    padding: 20,
+    gap: 20,
+    paddingBottom: 40,
+  },
+  profileCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 14,
+  },
+  profileHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+  },
+  profileCardTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  profileCardSubtitle: {
+    fontSize: 13,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  badgePdpa: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  badgePdpaText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  metricsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.background,
+    padding: 12,
+    borderRadius: 14,
+  },
+  metricItem: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  metricLabel: {
+    fontSize: 11,
+    color: colors.textMuted,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+  },
+  metricValue: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.text,
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  metricDivider: {
+    width: 1,
+    height: 24,
+    backgroundColor: colors.border,
+  },
+  bmiBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  bmiText: {
+    fontSize: 12,
+    color: colors.primaryPressed,
+    fontWeight: '600',
+  },
+  bmiHighlight: {
+    fontWeight: '800',
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  sectionDate: {
+    fontSize: 13,
+    color: colors.textMuted,
+    fontWeight: '600',
+  },
+  statsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  statCard: {
+    width: '48%',
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 6,
+  },
+  statIconBg: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statValue: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: colors.text,
+    marginTop: 4,
+  },
+  statUnit: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
+  statLabel: {
+    fontSize: 12,
+    color: colors.textMuted,
+    fontWeight: '500',
+  },
+  progressBarBg: {
+    height: 6,
+    backgroundColor: colors.background,
+    borderRadius: 3,
+    marginTop: 4,
+    overflow: 'hidden',
+  },
+  progressBarFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  routinesList: {
+    gap: 12,
+  },
+  routineCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 14,
+  },
+  routineIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  routineInfo: {
+    flex: 1,
+    gap: 4,
+  },
+  routineTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  routineSub: {
+    fontSize: 12,
+    color: colors.textMuted,
+  },
+});

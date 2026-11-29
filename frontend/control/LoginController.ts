@@ -1,5 +1,5 @@
 // Use case: Log In
-// One use case, one controller.
+// One use case, one controller (BCE Pattern).
 // Boundary: LoginScreen
 // Entity: User
 import { User } from '../entity/User';
@@ -7,6 +7,7 @@ import { User } from '../entity/User';
 export type LoginErrors = {
   email?: string;
   password?: string;
+  general?: string;
 };
 
 export type LoginResult =
@@ -34,8 +35,52 @@ export class LoginController {
       return { ok: false, errors };
     }
 
-    const user = new User(trimmedEmail);
-    console.log('Login submit ready for Supabase', { email: user.email });
+    const userName = trimmedEmail.split('@')[0];
+    const user = new User({
+      email: trimmedEmail,
+      name: userName.charAt(0).toUpperCase() + userName.slice(1),
+      authProvider: 'email',
+      pdpaAccepted: true,
+      fitnessGoal: 'stay_fit',
+      activityLevel: 'moderately_active',
+      height: 175,
+      weight: 70,
+    });
+
+    console.log('Login successful', { email: user.email, provider: user.authProvider });
     return { ok: true, user };
   }
+
+  // Use case: Sign in using Google / Gmail
+  async loginWithGoogle(): Promise<LoginResult> {
+    try {
+      // Simulates the standard Google OAuth token exchange
+      // In production, wire to Supabase auth with: supabase.auth.signInWithOAuth({ provider: 'google' })
+      const simulatedGoogleUser = new User({
+        email: 'athlete.user@gmail.com',
+        name: 'Google Athlete',
+        authProvider: 'google',
+        pdpaAccepted: true,
+        pdpaAcceptedAt: new Date().toISOString(),
+        fitnessGoal: 'build_muscle',
+        activityLevel: 'very_active',
+        height: 178,
+        weight: 74,
+      });
+
+      console.log('Google Sign-In successful', {
+        email: simulatedGoogleUser.email,
+        provider: simulatedGoogleUser.authProvider,
+      });
+
+      return { ok: true, user: simulatedGoogleUser };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Google Sign-In failed.';
+      return {
+        ok: false,
+        errors: { general: message },
+      };
+    }
+  }
 }
+
