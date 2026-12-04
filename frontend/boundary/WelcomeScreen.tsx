@@ -1,3 +1,5 @@
+import { Button, Alert } from 'react-native'; // Add Button and Alert to your existing react-native import
+import { logWorkout } from '../../services/api'; // Adjust '../' if your file is deeper in folders
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,6 +10,14 @@ import { colors } from '../theme/colors';
 type Props = NativeStackScreenProps<AuthStackParamList, 'Welcome'>;
 
 export default function WelcomeScreen({ navigation }: Props) {
+  const handleTestBackend = async () => {
+  try {
+    const result = await logWorkout('athlete_01', 320, 145);
+    Alert.alert('Success', `Saved workout ID: ${result.id}`);
+  } catch (error) {
+    Alert.alert('Connection Failed', String(error));
+  }
+};
   return (
     <View style={styles.root}>
       <View style={styles.hero}>
@@ -34,6 +44,7 @@ export default function WelcomeScreen({ navigation }: Props) {
             variant="outline"
             onPress={() => navigation.navigate('SignUp')}
           />
+          <Button title="Test Backend" onPress={handleTestBackend} />
         </View>
       </SafeAreaView>
     </View>
