@@ -1,5 +1,14 @@
+import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PrimaryButton from './components/PrimaryButton';
 import { AuthStackParamList } from '../navigation/types';
@@ -7,104 +16,299 @@ import { colors } from '../theme/colors';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Welcome'>;
 
-export default function WelcomeScreen({ navigation }: Props) {
-  return (
-    <View style={styles.root}>
-      <View style={styles.hero}>
-        <View style={styles.orbLarge} />
-        <View style={styles.orbSmall} />
-        <SafeAreaView style={styles.heroContent}>
-          <Text style={styles.brand}>ClubFit</Text>
-          <Text style={styles.tagline}>
-            Train with purpose. Track every rep. Build lasting habits.
-          </Text>
-        </SafeAreaView>
-      </View>
+const QUICK_TOOLS: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+}[] = [
+  { icon: 'trophy-outline', label: 'Club Wars' },
+  { icon: 'scale-outline', label: 'Club Equalizer' },
+  { icon: 'radio-button-on-outline', label: 'Track Session' },
+  { icon: 'calendar-outline', label: 'Schedule' },
+  { icon: 'stats-chart-outline', label: 'Activity' },
+  { icon: 'people-outline', label: 'Members' },
+];
 
-      <SafeAreaView edges={['bottom']} style={styles.sheet}>
-        <Text style={styles.sheetTitle}>Ready when you are</Text>
-        <Text style={styles.sheetCopy}>
-          Log in to continue your plan, or create an account to get started.
+export default function WelcomeScreen({ navigation }: Props) {
+  const [agreed, setAgreed] = useState(true);
+
+  const handleAction = (target: 'SignUp' | 'Login' | 'Guest') => {
+    if (!agreed) {
+      Alert.alert(
+        'Terms & Privacy',
+        'Please agree to the Terms & Conditions and Privacy Policy to continue.',
+      );
+      return;
+    }
+
+    if (target === 'Guest') {
+      navigation.replace('Home');
+    } else {
+      navigation.navigate(target);
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.root}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.topBar}>
+          <View style={styles.brandPill}>
+            <View style={styles.brandDot} />
+            <Text style={styles.brandPillText}>ClubFit</Text>
+          </View>
+
+          <Pressable
+            onPress={() =>
+              Alert.alert(
+                'About ClubFit',
+                'Train with your club, track every workout, and compete fairly using the Club Equalizer.',
+              )
+            }
+            style={styles.menuBtn}
+            hitSlop={10}
+          >
+            <Ionicons name="menu-outline" size={20} color={colors.text} />
+          </Pressable>
+        </View>
+
+        <View style={styles.audiencePill}>
+          <Text style={styles.audienceText}>For clubs & everyday athletes</Text>
+        </View>
+
+        <Text style={styles.heroTitle}>
+          Train with your club.{'\n'}Compete fairly.
+        </Text>
+        <Text style={styles.heroSubtitle}>
+          Track every session, join club challenges, and compete on equal footing — all in one place.
         </Text>
 
-        <View style={styles.actions}>
-          <PrimaryButton label="Log In" onPress={() => navigation.navigate('Login')} />
+        <View style={styles.toolsContainer}>
+          <Text style={styles.toolsHeading}>Quick tools</Text>
+          <Text style={styles.toolsSubheading}>Jump straight to what you need</Text>
+
+          <View style={styles.toolsGrid}>
+            {QUICK_TOOLS.map((tool) => (
+              <Pressable
+                key={tool.label}
+                onPress={() => handleAction('Guest')}
+                style={styles.toolCard}
+              >
+                <View style={styles.toolIconWrap}>
+                  <Ionicons name={tool.icon} size={18} color={colors.text} />
+                </View>
+                <Text style={styles.toolLabel}>{tool.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      </ScrollView>
+
+      <View style={styles.pinnedFooter}>
+        <View style={styles.ctaRow}>
           <PrimaryButton
             label="Create Account"
+            onPress={() => handleAction('SignUp')}
+            style={styles.ctaBtn}
+          />
+          <PrimaryButton
+            label="Sign In"
             variant="outline"
-            onPress={() => navigation.navigate('SignUp')}
+            onPress={() => handleAction('Login')}
+            style={styles.ctaBtn}
           />
         </View>
-      </SafeAreaView>
-    </View>
+
+        <View style={styles.footerBottomRow}>
+          <Pressable
+            onPress={() => setAgreed((prev) => !prev)}
+            style={styles.termsRow}
+          >
+            <View style={[styles.checkbox, agreed && styles.checkboxChecked]}>
+              {agreed && <Ionicons name="checkmark" size={12} color="#FFFFFF" />}
+            </View>
+            <Text style={styles.termsText}>Agree to Terms & Privacy</Text>
+          </Pressable>
+
+          <Pressable onPress={() => handleAction('Guest')} hitSlop={8}>
+            <Text style={styles.guestText}>Continue as Guest</Text>
+          </Pressable>
+        </View>
+      </View>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: '#F7F7F8',
   },
-  hero: {
-    flex: 1.15,
-    backgroundColor: '#123628',
-    overflow: 'hidden',
-    justifyContent: 'flex-end',
-  },
-  orbLarge: {
-    position: 'absolute',
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-    backgroundColor: 'rgba(46, 168, 110, 0.28)',
-    top: -60,
-    right: -40,
-  },
-  orbSmall: {
-    position: 'absolute',
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    bottom: 40,
-    left: -30,
-  },
-  heroContent: {
-    paddingHorizontal: 28,
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
     paddingBottom: 36,
     gap: 14,
   },
-  brand: {
-    fontSize: 44,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: -1,
+  topBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
   },
-  tagline: {
-    fontSize: 17,
-    lineHeight: 26,
-    color: 'rgba(255,255,255,0.86)',
-    maxWidth: 300,
+  brandPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
   },
-  sheet: {
-    backgroundColor: colors.background,
-    paddingHorizontal: 24,
-    paddingTop: 28,
-    paddingBottom: 16,
-    gap: 10,
+  brandDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#1C1C1E',
   },
-  sheetTitle: {
-    fontSize: 22,
+  brandPillText: {
+    fontSize: 13,
     fontWeight: '700',
     color: colors.text,
   },
-  sheetCopy: {
+  menuBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  audiencePill: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#E5E7EB',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  audienceText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  heroTitle: {
+    fontSize: 30,
+    lineHeight: 36,
+    fontWeight: '800',
+    color: colors.text,
+    letterSpacing: -0.5,
+  },
+  heroMeta: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
+  heroSubtitle: {
     fontSize: 15,
     lineHeight: 22,
     color: colors.textMuted,
-    marginBottom: 12,
+    marginBottom: 4,
   },
-  actions: {
-    gap: 12,
+  toolsContainer: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    gap: 6,
+  },
+  toolsHeading: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  toolsSubheading: {
+    fontSize: 13,
+    color: colors.textMuted,
+    marginBottom: 8,
+  },
+  toolsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  toolCard: {
+    width: '48%',
+    backgroundColor: '#F9FAFB',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    padding: 14,
+    gap: 10,
+  },
+  toolIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: '#EFEFF1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toolLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  pinnedFooter: {
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 16,
+    gap: 10,
+  },
+  ctaRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  ctaBtn: {
+    flex: 1,
+  },
+  footerBottomRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  guestText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  termsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  checkbox: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: colors.text,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxChecked: {
+    backgroundColor: colors.text,
+  },
+  termsText: {
+    fontSize: 12,
+    color: colors.textMuted,
   },
 });

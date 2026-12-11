@@ -5,8 +5,8 @@ import { Platform, StyleSheet, View } from 'react-native';
 import ActivityScreen from '../boundary/ActivityScreen';
 import ClubScreen from '../boundary/ClubScreen';
 import HomeScreen from '../boundary/HomeScreen';
-import ProfileScreen from '../boundary/ProfileScreen';
 import RecordScreen from '../boundary/RecordScreen';
+import ScheduleScreen from '../boundary/ScheduleScreen';
 import { colors } from '../theme/colors';
 import { AuthStackParamList, MainTabParamList } from './types';
 
@@ -23,7 +23,7 @@ export default function MainTabNavigator({ route }: Props) {
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textMuted,
+        tabBarInactiveTintColor: '#9CA3AF',
         tabBarStyle: styles.tabBar,
         tabBarLabelStyle: styles.tabBarLabel,
       }}
@@ -48,11 +48,11 @@ export default function MainTabNavigator({ route }: Props) {
         name="Club"
         component={ClubScreen}
         options={{
-          tabBarLabel: 'Club',
+          tabBarLabel: 'Clubs',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? 'people' : 'people-outline'}
-              size={23}
+              size={22}
               color={color}
             />
           ),
@@ -64,14 +64,30 @@ export default function MainTabNavigator({ route }: Props) {
         component={RecordScreen}
         options={{
           tabBarLabel: 'Record',
+          tabBarLabelStyle: [styles.tabBarLabel, styles.recordLabel],
           tabBarIcon: ({ focused }) => (
             <View style={[styles.recordIconWrap, focused && styles.recordIconWrapActive]}>
               <Ionicons
-                name={focused ? 'radio-button-on' : 'add-circle'}
-                size={28}
+                name="radio-button-on"
+                size={24}
                 color="#FFFFFF"
               />
             </View>
+          ),
+        }}
+      />
+
+      <Tab.Screen
+        name="Schedule"
+        component={ScheduleScreen}
+        options={{
+          tabBarLabel: 'Schedule',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? 'calendar' : 'calendar-outline'}
+              size={21}
+              color={color}
+            />
           ),
         }}
       />
@@ -84,23 +100,7 @@ export default function MainTabNavigator({ route }: Props) {
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? 'stats-chart' : 'stats-chart-outline'}
-              size={22}
-              color={color}
-            />
-          ),
-        }}
-      />
-
-      <Tab.Screen
-        name="Profile"
-        component={ProfileScreen}
-        initialParams={{ user }}
-        options={{
-          tabBarLabel: 'Profile',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={focused ? 'person' : 'person-outline'}
-              size={22}
+              size={21}
               color={color}
             />
           ),
@@ -112,39 +112,40 @@ export default function MainTabNavigator({ route }: Props) {
 
 const styles = StyleSheet.create({
   tabBar: {
-    backgroundColor: colors.surface,
-    borderTopColor: colors.border,
+    backgroundColor: '#FFFFFF',
+    borderTopColor: '#E5E7EB',
     borderTopWidth: 1,
-    height: Platform.OS === 'ios' ? 88 : 64,
-    paddingTop: 6,
-    paddingBottom: Platform.OS === 'ios' ? 28 : 8,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowOffset: { width: 0, height: -2 },
-    shadowRadius: 6,
+    height: Platform.OS === 'ios' ? 88 : 68,
+    paddingTop: 8,
+    paddingBottom: Platform.OS === 'ios' ? 28 : 10,
+    elevation: 0,
+    shadowOpacity: 0,
   },
   tabBarLabel: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '600',
     marginTop: 2,
   },
+  recordLabel: {
+    color: colors.text,
+    fontWeight: '700',
+  },
   recordIconWrap: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: colors.primary,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#1C1C1E',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 4,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.35,
-    shadowOffset: { width: 0, height: 3 },
-    shadowRadius: 5,
-    elevation: 4,
+    marginBottom: 16,
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 8,
+    elevation: 6,
   },
   recordIconWrapActive: {
-    backgroundColor: colors.primaryPressed,
-    transform: [{ scale: 1.05 }],
+    backgroundColor: '#000000',
+    transform: [{ scale: 1.04 }],
   },
 });

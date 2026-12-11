@@ -59,9 +59,19 @@ export default function ProfileScreen({ navigation, route }: ProfileScreenProps)
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       {/* Top Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.headerTitle}>Profile & Settings</Text>
-          <Text style={styles.headerSubtitle}>Manage your account and preferences</Text>
+        <View style={styles.headerLeft}>
+          <Pressable
+            onPress={() => navigation?.goBack?.()}
+            hitSlop={10}
+            style={styles.backBtn}
+            accessibilityLabel="Back"
+          >
+            <Ionicons name="arrow-back" size={22} color={colors.text} />
+          </Pressable>
+          <View>
+            <Text style={styles.headerTitle}>Profile & Settings</Text>
+            <Text style={styles.headerSubtitle}>Manage your account and preferences</Text>
+          </View>
         </View>
         <Pressable style={styles.headerIconBtn} onPress={handleLogout}>
           <Ionicons name="log-out-outline" size={24} color={colors.danger} />
@@ -211,6 +221,20 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerTitle: {
     fontSize: 22,

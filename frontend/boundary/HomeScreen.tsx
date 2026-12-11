@@ -97,11 +97,23 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
       {/* Top Header */}
       <View style={styles.header}>
         <View style={styles.userSection}>
-          <View style={styles.avatar}>
+          <Pressable
+            onPress={() => {
+              const parentNav = navigation?.getParent?.();
+              if (parentNav?.navigate) {
+                parentNav.navigate('Profile', { user });
+              } else if (navigation?.navigate) {
+                navigation.navigate('Profile', { user });
+              }
+            }}
+            hitSlop={8}
+            style={styles.avatar}
+            accessibilityLabel="Open Profile"
+          >
             <Text style={styles.avatarText}>
               {userName.slice(0, 2).toUpperCase()}
             </Text>
-          </View>
+          </Pressable>
           <View>
             <Text style={styles.greeting}>Welcome back 👋</Text>
             <Text style={styles.userName}>{userName}</Text>

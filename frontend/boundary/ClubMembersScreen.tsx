@@ -1,0 +1,275 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useCallback, useMemo, useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ClubMember, sharedClubController } from '../control/ClubController';
+import { AuthStackParamList } from '../navigation/types';
+import { colors } from '../theme/colors';
+import MemberChatModal from './components/MemberChatModal';
+
+type Props = NativeStackScreenProps<AuthStackParamList, 'ClubMembers'>;
+
+export default function ClubMembersScreen({ navigation, route }: Props) {
+  const initialClub = route.params.club;
+  const [club, setClub] = useState(
+    () => sharedClubController.getClubById(initialClub.id) ?? initialClub,
+  );
+  const [query, setQuery] = useState('');
+  const [chatMember, setChatMember] = useState<ClubMember | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      const latest = sharedClubController.getClubById(initialClub.id);
+      if (latest) setClub(latest);
+    }, [initialClub.id]),
+  );
+
+  const filteredMembers = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return club.members;
+    return club.members.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        m.role.toLowerCase().includes(q),
+    );
+  }, [club.members, query]);
+
+  return (
+    <SafeAreaView style={styles.root}>
+      <View style={styles.header}>
+        <Pressable
+          onPress={() => navigation.goBack()}
+          style={styles.backBtn}
+          hitSlop={10}
+        >
+          <Ionicons name="arrow-back" size={20} color={colors.text} />
+        </Pressable>
+        <View style={styles.headerText}>
+          <Text style={styles.headerTitle}>Members</Text>
+          <Text style={styles.headerSubtitle} numberOfLines={1}>
+            {club.name}
+          </Text>
+        </View>
+        <View style={styles.headerSpacer} />
+      </View>
+
+      <View style={styles.searchWrap}>
+        <View style={styles.searchBar}>
+          <Ionicons name="search-outline" size={18} color="#9CA3AF" />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search members..."
+            placeholderTextColor="#9CA3AF"
+            style={styles.searchInput}
+          />
+        </View>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={styles.list}
+        showsVerticalScrollIndicator={false}
+      >
+        {filteredMembers.length === 0 ? (
+          <Text style={styles.emptyText}>No members match "{query}".</Text>
+        ) : (
+          filteredMembers.map((member) => (
+            <Pressable
+              key={member.id}
+              onPress={() =>
+                navigation.navigate('MemberProfile', {
+                  clubId: club.id,
+                  clubName: club.name,
+                  member,
+                })
+              }
+              style={styles.memberRow}
+            >
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>{member.avatarText}</Text>
+              </View>
+              <View style={styles.memberInfo}>
+                <Text style={styles.memberName}>{member.name}</Text>
+                <Text style={styles.memberActivity}>{member.weeklyRuns} this week</Text>
+              </View>
+              <View
+                style={[
+                  styles.roleBadge,
+                  member.role === 'Admin' && styles.adminBadge,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.roleText,
+                    member.role === 'Admin' && styles.adminRoleText,
+                  ]}
+                >
+                  {member.role}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setChatMember(member)}
+                hitSlop={8}
+                style={styles.quickChatBtn}
+                accessibilityLabel={`Chat with ${member.name}`}
+              >
+                <Ionicons name="chatbubble-outline" size={16} color={colors.text} />
+              </Pressable>
+            </Pressable>
+          ))
+        )}
+      </ScrollView>
+
+      <MemberChatModal
+        visible={chatMember !== null}
+        member={chatMember}
+        clubName={club.name}
+        onClose={() => setChatMember(null)}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerText: {
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 12,
+  },
+  headerTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  headerSubtitle: {
+    fontSize: 12,
+    color: colors.textMuted,
+    marginTop: 1,
+  },
+  headerSpacer: {
+    width: 36,
+  },
+  searchWrap: {
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    height: 44,
+    gap: 8,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 15,
+    color: colors.text,
+  },
+  list: {
+    paddingHorizontal: 20,
+    paddingBottom: 32,
+    gap: 12,
+  },
+  memberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: '#F3F4F6',
+    gap: 12,
+  },
+  avatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#1C1C1E',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  memberInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  memberName: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  memberActivity: {
+    fontSize: 13,
+    color: colors.textMuted,
+  },
+  roleBadge: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    backgroundColor: '#E5E7EB',
+  },
+  adminBadge: {
+    backgroundColor: '#1C1C1E',
+  },
+  roleText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  adminRoleText: {
+    color: '#FFFFFF',
+  },
+  quickChatBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyText: {
+    fontSize: 14,
+    color: colors.textMuted,
+    textAlign: 'center',
+    paddingVertical: 20,
+  },
+});
