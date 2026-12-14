@@ -1,4 +1,5 @@
 import { Account } from '../entity/Account';
+import { Club, ClubChallengeMatch, ClubMember } from '../control/ClubController';
 import { User } from '../entity/User';
 import { Profile } from '../entity/Profile';
 import { Club } from '../entity/Club';
@@ -8,12 +9,13 @@ export type MainTabParamList = {
   Home: { user?: User } | undefined;
   Club: undefined;
   Record: { routine?: string } | undefined;
+  Schedule: undefined;
   Activity: undefined;
-  Profile: { user?: User } | undefined;
 };
 
 export type AuthStackParamList = {
   Welcome: undefined;
+  AuthChoice: undefined;
   Login: undefined;
   SignUp: undefined;
   Home: { user?: User } | undefined;
@@ -40,4 +42,14 @@ export type AdminStackParamList = {
     club: Club;
     clubMembership: ClubMembership;
 };
+  Profile: { user?: User } | undefined;
+  ClubDetail: { club: Club };
+  ClubMembers: { club: Club };
+  ClubChallengeDetail: { challenge: ClubChallengeMatch };
+  MemberProfile: {
+    clubId: string;
+    clubName: string;
+    member: ClubMember;
+    openChat?: boolean;
+  };
 };
