@@ -42,7 +42,10 @@ export type AdminStackParamList = {
     club: Club;
     clubMembership: ClubMembership;
 };
-  Profile: { user?: User } | undefined;
+
+};
+
+/*  Profile: { user?: User } | undefined;
   ClubDetail: { club: Club };
   ClubMembers: { club: Club };
   ClubChallengeDetail: { challenge: ClubChallengeMatch };
@@ -51,5 +54,4 @@ export type AdminStackParamList = {
     clubName: string;
     member: ClubMember;
     openChat?: boolean;
-  };
-};
+  };*/
