@@ -1,5 +1,5 @@
 import { Account } from '../entity/Account';
-import { Club, ClubChallengeMatch, ClubMember } from '../control/ClubController';
+//import { Club, ClubChallengeMatch, ClubMember } from '../control/ClubController';
 import { User } from '../entity/User';
 import { Profile } from '../entity/Profile';
 import { Club } from '../entity/Club';
