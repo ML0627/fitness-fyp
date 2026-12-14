@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AdminLoginController } from '../control/AdminLoginController';
 import { LoginController, LoginErrors } from '../control/LoginController';
 import { AuthStackParamList } from '../navigation/types';
 import { colors } from '../theme/colors';
@@ -22,6 +23,7 @@ import PrimaryButton from './components/PrimaryButton';
 type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
 const loginController = new LoginController();
+const adminLoginController = new AdminLoginController();
 
 export default function LoginScreen({ navigation }: Props) {
   const [email, setEmail] = useState('');
@@ -30,6 +32,42 @@ export default function LoginScreen({ navigation }: Props) {
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
 
+// Login: admin accounts (profile.isAdmin) go to the Admin Dashboard, everyone else
+// falls through to the normal user login below. Credentials are checked by Flask.----------------------------------
+const handleSubmit = async () => {
+  setSubmitting(true);
+
+  try {
+    const admin = await adminLoginController.loginAdmin(email, password);
+
+    if (admin.ok) {
+      setErrors({});
+      navigation.replace('AdminDashBoard', { account: admin.account });
+      return;
+    }
+
+    if (admin.reason === 'suspended') {
+      setErrors({ general: 'This account has been suspended.' });
+      return;
+    }
+
+    // Not an admin (or wrong admin credentials): existing normal user login
+    const result = await loginController.login(email, password);
+
+    if (!result.ok) {
+      setErrors(result.errors);
+      return;
+    }
+
+    setErrors({});
+    navigation.replace('Home', { user: result.user });
+  } finally {
+    setSubmitting(false);
+  }
+};
+//-------------------------------------------------------------------------------------------------------
+
+/*original handle submit-----------------------------------------------------------------------------------
   const handleSubmit = () => {
     setSubmitting(true);
     try {
@@ -46,6 +84,8 @@ export default function LoginScreen({ navigation }: Props) {
       setSubmitting(false);
     }
   };
+*///---------------------------------------------------------------------------------------------
+
 
   const handleGoogleSignIn = async () => {
     setGoogleSubmitting(true);
