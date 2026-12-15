@@ -6,6 +6,7 @@ import ClubMembersScreen from '../boundary/ClubMembersScreen';
 import LoginScreen from '../boundary/LoginScreen';
 import MemberProfileScreen from '../boundary/MemberProfileScreen';
 import ProfileScreen from '../boundary/ProfileScreen';
+import UpdateAccountScreen from '../boundary/UpdateAccountScreen';
 import SignUpScreen from '../boundary/SignUpScreen';
 import WelcomeScreen from '../boundary/WelcomeScreen';
 import MainTabNavigator from './MainTabNavigator';
@@ -35,6 +36,7 @@ export default function AuthNavigator() {
 
 
       <Stack.Screen name="Profile" component={ProfileScreen} />
+      <Stack.Screen name="UpdateAccount" component={UpdateAccountScreen} />
       <Stack.Screen name="ClubDetail" component={ClubDetailScreen} />
       <Stack.Screen name="ClubMembers" component={ClubMembersScreen} />
       <Stack.Screen name="ClubChallengeDetail" component={ClubChallengeDetailScreen} />

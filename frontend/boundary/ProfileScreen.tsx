@@ -1,10 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
 import {
   Alert,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -25,7 +28,55 @@ const profileController = new ProfileController();
 
 export default function ProfileScreen({ navigation, route }: ProfileScreenProps) {
   const user = route?.params?.user;
-  const profile = profileController.getProfileData(user);
+  const initialProfile = profileController.getProfileData(user);
+  const [profile, setProfile] = useState(initialProfile);
+  const [editVisible, setEditVisible] = useState(false);
+  const [draftName, setDraftName] = useState(initialProfile.name);
+  const [draftHeight, setDraftHeight] = useState(initialProfile.height.replace(/\D/g, ''));
+  const [draftWeight, setDraftWeight] = useState(initialProfile.weight.replace(/\D/g, ''));
+  const [draftAge, setDraftAge] = useState(String(initialProfile.age).replace(/\D/g, ''));
+  const [draftGoal, setDraftGoal] = useState(initialProfile.fitnessGoal);
+  const [draftActivity, setDraftActivity] = useState(initialProfile.activityLevel);
+
+  const openEditModal = () => {
+    setDraftName(profile.name);
+    setDraftHeight(profile.height.replace(/\D/g, ''));
+    setDraftWeight(profile.weight.replace(/\D/g, ''));
+    setDraftAge(String(profile.age).replace(/\D/g, ''));
+    setDraftGoal(profile.fitnessGoal);
+    setDraftActivity(profile.activityLevel);
+    setEditVisible(true);
+  };
+
+  const handleSaveProfile = () => {
+    const h = Number(draftHeight) || 0;
+    const w = Number(draftWeight) || 0;
+    const bmiNum = h > 0 && w > 0 ? w / Math.pow(h / 100, 2) : 0;
+    const bmi = bmiNum > 0 ? bmiNum.toFixed(1) : profile.bmi;
+    const bmiCategory =
+      bmiNum === 0
+        ? profile.bmiCategory
+        : bmiNum < 18.5
+          ? 'Underweight'
+          : bmiNum < 25
+            ? 'Normal'
+            : bmiNum < 30
+              ? 'Overweight'
+              : 'Obese';
+
+    setProfile({
+      ...profile,
+      name: draftName.trim() || profile.name,
+      height: draftHeight ? `${draftHeight} cm` : profile.height,
+      weight: draftWeight ? `${draftWeight} kg` : profile.weight,
+      age: draftAge ? Number(draftAge) : profile.age,
+      fitnessGoal: draftGoal.trim() || profile.fitnessGoal,
+      activityLevel: draftActivity.trim() || profile.activityLevel,
+      bmi,
+      bmiCategory,
+    });
+    setEditVisible(false);
+  };
 
   const handleLogout = () => {
     Alert.alert(
@@ -99,7 +150,7 @@ export default function ProfileScreen({ navigation, route }: ProfileScreenProps)
         {/* Physical Metrics Grid */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Body & Fitness Profile</Text>
-          <Pressable onPress={() => handleEditNotice('Edit Profile')}>
+          <Pressable onPress={() => navigation?.navigate?.('UpdateAccount', { user })}>
             <Text style={styles.sectionAction}>Edit</Text>
           </Pressable>
         </View>
@@ -202,6 +253,49 @@ export default function ProfileScreen({ navigation, route }: ProfileScreenProps)
           <Text style={styles.logoutBtnText}>Log Out</Text>
         </Pressable>
       </ScrollView>
+
+      <Modal visible={editVisible} animationType="slide" transparent>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Edit Profile</Text>
+            <Text style={styles.inputLabel}>Name</Text>
+            <TextInput style={styles.input} value={draftName} onChangeText={setDraftName} />
+            <Text style={styles.inputLabel}>Height (cm)</Text>
+            <TextInput
+              style={styles.input}
+              value={draftHeight}
+              onChangeText={setDraftHeight}
+              keyboardType="numeric"
+            />
+            <Text style={styles.inputLabel}>Weight (kg)</Text>
+            <TextInput
+              style={styles.input}
+              value={draftWeight}
+              onChangeText={setDraftWeight}
+              keyboardType="numeric"
+            />
+            <Text style={styles.inputLabel}>Age</Text>
+            <TextInput
+              style={styles.input}
+              value={draftAge}
+              onChangeText={setDraftAge}
+              keyboardType="numeric"
+            />
+            <Text style={styles.inputLabel}>Target Goal</Text>
+            <TextInput style={styles.input} value={draftGoal} onChangeText={setDraftGoal} />
+            <Text style={styles.inputLabel}>Activity Level</Text>
+            <TextInput style={styles.input} value={draftActivity} onChangeText={setDraftActivity} />
+            <View style={styles.modalActions}>
+              <Pressable style={styles.cancelBtn} onPress={() => setEditVisible(false)}>
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </Pressable>
+              <Pressable style={styles.saveBtn} onPress={handleSaveProfile}>
+                <Text style={styles.saveBtnText}>Save</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -450,5 +544,66 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '800',
     color: colors.danger,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 20,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.text,
+    marginBottom: 12,
+  },
+  inputLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textMuted,
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 14,
+    color: colors.text,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+    marginTop: 18,
+  },
+  cancelBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: '#F3F4F6',
+  },
+  cancelBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  saveBtn: {
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: colors.primary,
+  },
+  saveBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });
