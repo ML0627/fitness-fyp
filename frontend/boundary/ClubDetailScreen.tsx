@@ -7,10 +7,12 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Club, sharedClubController } from '../control/ClubController';
+import { Club, ClubPost, sharedClubController } from '../control/ClubController';
+import { ViewClubRulesController } from '../control/ViewClubRulesController';
 import { AuthStackParamList } from '../navigation/types';
 import { colors } from '../theme/colors';
 import PrimaryButton from './components/PrimaryButton';
@@ -19,9 +21,25 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'ClubDetail'>;
 
 export default function ClubDetailScreen({ navigation, route }: Props) {
   const initialClub = route.params.club;
+  const mode: 'details' | 'community' = (route.params as any)?.mode ?? 'details';
   const [club, setClub] = useState<Club>(
     () => sharedClubController.getClubById(initialClub.id) ?? initialClub,
   );
+  const [posts, setPosts] = useState<ClubPost[]>(
+    () => sharedClubController.getClubPosts(initialClub.id),
+  );
+  const [postText, setPostText] = useState('');
+
+  const handleAddPost = () => {
+    if (!postText.trim()) return;
+    const updatedPosts = sharedClubController.addClubPost(
+      club.id,
+      'You',
+      postText,
+    );
+    setPosts(updatedPosts);
+    setPostText('');
+  };
 
   const handleToggleJoin = () => {
     sharedClubController.toggleJoinClub(club.id);
@@ -47,7 +65,9 @@ export default function ClubDetailScreen({ navigation, route }: Props) {
         >
           <Ionicons name="arrow-back" size={20} color={colors.text} />
         </Pressable>
-        <Text style={styles.headerTitle}>Club Details</Text>
+        <Text style={styles.headerTitle}>
+          {mode === 'community' ? `${club.name} Community` : 'Club Details'}
+        </Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -55,6 +75,8 @@ export default function ClubDetailScreen({ navigation, route }: Props) {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
+        {mode === 'details' ? (
+          <>
         <View style={styles.heroCard}>
           <View style={styles.tagPill}>
             <Text style={styles.tagText}>{club.tag}</Text>
@@ -120,6 +142,92 @@ export default function ClubDetailScreen({ navigation, route }: Props) {
             onPress={handleToggleJoin}
           />
         </View>
+          <View
+            style={{
+              backgroundColor: '#FFFFFF',
+              borderWidth: 1,
+              borderColor: colors.border,
+              borderRadius: 12,
+              padding: 14,
+              marginTop: 12,
+            }}
+          >
+            <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text, marginBottom: 6 }}>
+              Club Rules
+            </Text>
+            <Text style={{ fontSize: 13, color: colors.textMuted, lineHeight: 19 }}>
+              {new ViewClubRulesController().viewClubRules(club.id)}
+            </Text>
+          </View>
+          </>
+        ) : (
+        <View style={{ marginTop: 4 }}>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: colors.text, marginBottom: 10 }}>
+            {club.name} Community
+          </Text>
+
+          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+            <TextInput
+              value={postText}
+              onChangeText={setPostText}
+              placeholder={`Share an update with ${club.name}...`}
+              placeholderTextColor="#9CA3AF"
+              style={{
+                flex: 1,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 10,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                fontSize: 14,
+                color: colors.text,
+                backgroundColor: '#FFFFFF',
+              }}
+            />
+            <Pressable
+              onPress={handleAddPost}
+              style={{
+                backgroundColor: colors.primary,
+                borderRadius: 10,
+                paddingHorizontal: 14,
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ color: '#FFFFFF', fontWeight: '600', fontSize: 14 }}>Post</Text>
+            </Pressable>
+          </View>
+
+          {posts.length === 0 ? (
+            <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+              No posts yet. Start the conversation for {club.name}!
+            </Text>
+          ) : (
+            posts.map((post) => (
+              <View
+                key={post.id}
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  borderRadius: 12,
+                  padding: 12,
+                  marginBottom: 8,
+                }}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                  <Text style={{ fontWeight: '600', fontSize: 13, color: colors.text }}>
+                    {post.author}
+                  </Text>
+                  <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                    {post.timeAgo}
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 14, color: colors.text }}>{post.text}</Text>
+              </View>
+            ))
+          )}
+        </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

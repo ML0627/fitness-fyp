@@ -20,6 +20,22 @@ export interface ClubMember {
   recentActivities: MemberActivity[];
 }
 
+export interface ClubPost {
+  id: string;
+  author: string;
+  avatarText: string;
+  text: string;
+  timeAgo: string;
+}
+
+export interface Message {
+  messageId: string;
+  senderId: string;
+  receiverId: string;
+  content: string;
+  sentAt: string;
+}
+
 export interface Club {
   id: string;
   name: string;
@@ -28,9 +44,11 @@ export interface Club {
   schedule: string;
   membersCount: number;
   description: string;
+  rules?: string;
   isJoined: boolean;
   tag: string;
   members: ClubMember[];
+  posts?: ClubPost[];
 }
 
 export interface ChallengeParticipant {
@@ -359,6 +377,43 @@ export class ClubController {
     return [...this.clubs];
   }
 
+  createClub(
+    name: string,
+    category: string,
+    location: string,
+    schedule: string,
+    description: string,
+  ): Club {
+    const newClub: Club = {
+      id: `club_${Date.now()}`,
+      name: name.trim(),
+      category: category.trim() || 'Running',
+      location: location.trim() || 'Singapore',
+      schedule: schedule.trim() || 'Weekly',
+      membersCount: 1,
+      description: description.trim() || 'Community fitness club.',
+      isJoined: true,
+      tag: category.trim() || 'Fitness',
+      members: [
+        {
+          id: `m_${Date.now()}`,
+          name: 'You (Admin)',
+          role: 'Admin',
+          avatarText: 'ME',
+          weeklyRuns: '0 km',
+          bio: 'Club founder',
+          location: location.trim() || 'Singapore',
+          followersCount: 0,
+          followingCount: 0,
+          isFollowing: false,
+          recentActivities: [],
+        },
+      ],
+    };
+    this.clubs = [newClub, ...this.clubs];
+    return newClub;
+  }
+
   getClubById(clubId: string): Club | undefined {
     return this.clubs.find((c) => c.id === clubId);
   }
@@ -446,6 +501,62 @@ export class ClubController {
 
   getLeaderboard(): LeaderboardMember[] {
     return [...this.leaderboard];
+  }
+
+  getClubPosts(clubId: string): ClubPost[] {
+    const club = this.clubs.find((c) => c.id === clubId);
+    return club?.posts ? [...club.posts] : [];
+  }
+
+  viewClubRules(clubId: string): string {
+    const club = this.clubs.find((c) => c.id === clubId);
+    return club?.rules ?? 'No rules defined yet';
+  }
+
+  searchCompetitorClubs(query: string): Club[] {
+    const q = query.trim().toLowerCase();
+    if (!q) return this.getClubs();
+    return this.clubs.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.category.toLowerCase().includes(q) ||
+        c.location.toLowerCase().includes(q),
+    );
+  }
+
+  viewCompetitorClub(clubId: string, myClubId: string): { club: Club | undefined; myClub: Club | undefined } {
+    return {
+      club: this.getClubById(clubId),
+      myClub: this.getClubById(myClubId),
+    };
+  }
+
+  private messages: Message[] = [];
+
+  chatClubMember(senderId: string, receiverId: string, content: string): boolean {
+    if (!content.trim()) return false;
+    this.messages.push({
+      messageId: `msg_${Date.now()}`,
+      senderId,
+      receiverId,
+      content: content.trim(),
+      sentAt: new Date().toISOString(),
+    });
+    return true;
+  }
+
+  addClubPost(clubId: string, author: string, text: string): ClubPost[] {
+    const post: ClubPost = {
+      id: `post_${Date.now()}`,
+      author,
+      avatarText: author.slice(0, 2).toUpperCase(),
+      text: text.trim(),
+      timeAgo: 'Just now',
+    };
+    this.clubs = this.clubs.map((c) =>
+      c.id === clubId ? { ...c, posts: [post, ...(c.posts ?? [])] } : c,
+    );
+    return this.getClubPosts(clubId);
   }
 }
 

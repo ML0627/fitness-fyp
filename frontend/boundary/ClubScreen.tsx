@@ -30,6 +30,24 @@ const METRIC_OPTIONS = [
   { label: 'Workouts Completed', defaultTarget: '1.0 sessions / member' },
 ];
 
+const CATEGORY_OPTIONS = [
+  'Running',
+  'Cycling',
+  'Gym',
+  'Swimming',
+  'Hiking',
+  'Yoga',
+  'HIIT',
+  'Walking',
+];
+
+const LOCATION_REGIONS: Record<'North' | 'East' | 'South' | 'West', string[]> = {
+  North: ['Yishun', 'Sembawang', 'Woodlands', 'Admiralty', 'Khatib', 'Ang Mo Kio'],
+  East: ['Tampines', 'Bedok', 'Pasir Ris', 'Paya Lebar', 'East Coast Park', 'Changi'],
+  South: ['Marina Bay', 'Tiong Bahru', 'HarbourFront', 'Tanjong Pagar', 'Sentosa', 'Queenstown'],
+  West: ['Jurong East', 'Jurong West', 'Clementi', 'Bukit Batok', 'Choa Chu Kang', 'Boon Lay'],
+};
+
 export default function ClubScreen({ navigation }: ClubScreenProps) {
   const [clubs, setClubs] = useState<Club[]>(() => sharedClubController.getClubs());
   const [clubChallenges, setClubChallenges] = useState<ClubChallengeMatch[]>(() =>
@@ -43,6 +61,37 @@ export default function ClubScreen({ navigation }: ClubScreenProps) {
   const [challengeTitle, setChallengeTitle] = useState('');
   const [selectedMetric, setSelectedMetric] = useState(METRIC_OPTIONS[0].label);
   const [challengeTarget, setChallengeTarget] = useState(METRIC_OPTIONS[0].defaultTarget);
+
+  // Create Club modal state
+  const [showCreateClubModal, setShowCreateClubModal] = useState(false);
+  const [newClubName, setNewClubName] = useState('');
+  const [newClubCategory, setNewClubCategory] = useState('Running');
+  const [selectedRegion, setSelectedRegion] = useState<'North' | 'East' | 'South' | 'West'>('North');
+  const [newClubLocation, setNewClubLocation] = useState(LOCATION_REGIONS.North[0]);
+  const [showLocationDropdown, setShowLocationDropdown] = useState(false);
+  const [newClubDescription, setNewClubDescription] = useState('');
+
+  const handleCreateClub = () => {
+    if (!newClubName.trim()) {
+      Alert.alert('Missing Name', 'Please enter a club name.');
+      return;
+    }
+    const created = sharedClubController.createClub(
+      newClubName,
+      newClubCategory,
+      newClubLocation,
+      '',
+      newClubDescription,
+    );
+    setClubs(sharedClubController.getClubs());
+    setNewClubName('');
+    setNewClubCategory('Running');
+    setNewClubLocation(LOCATION_REGIONS.North[0]);
+    setSelectedRegion('North');
+    setNewClubDescription('');
+    setShowCreateClubModal(false);
+    Alert.alert('Club Created', `${created.name} has been created!`);
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -75,8 +124,16 @@ export default function ClubScreen({ navigation }: ClubScreenProps) {
   );
 
   const opponentCandidates = useMemo(
-    () => clubs.filter((c) => !c.isJoined),
-    [clubs],
+    () => clubs.filter((c) => c.id !== myClubs[0]?.id),
+    [clubs, myClubs],
+  );
+
+  const isClubAdmin = useMemo(
+    () =>
+      myClubs.some((club) =>
+        club.members.some((m) => m.name.includes('You') && m.role === 'Admin'),
+      ),
+    [myClubs],
   );
 
   const openClubMembers = (club: Club) => {
@@ -88,12 +145,12 @@ export default function ClubScreen({ navigation }: ClubScreenProps) {
     }
   };
 
-  const openClubDetail = (club: Club) => {
+  const openClubDetail = (club: Club, mode: 'details' | 'community' = 'details') => {
     const parentNav = navigation?.getParent?.();
     if (parentNav?.navigate) {
-      parentNav.navigate('ClubDetail', { club });
+      parentNav.navigate('ClubDetail', { club, mode });
     } else {
-      navigation?.navigate?.('ClubDetail', { club });
+      navigation?.navigate?.('ClubDetail', { club, mode });
     }
   };
 
@@ -173,9 +230,7 @@ export default function ClubScreen({ navigation }: ClubScreenProps) {
         <Text style={styles.headerTitle}>Clubs</Text>
         <Pressable
           style={styles.createBtn}
-          onPress={() =>
-            Alert.alert('Create Club', 'Club creation will be available soon.')
-          }
+          onPress={() => setShowCreateClubModal(true)}
         >
           <Text style={styles.createBtnText}>+ Create</Text>
         </Pressable>
@@ -219,7 +274,10 @@ export default function ClubScreen({ navigation }: ClubScreenProps) {
             <Text style={styles.sectionTitle}>My Clubs</Text>
             {myClubs.map((club) => (
               <View key={club.id} style={styles.myClubBlock}>
-                <View style={styles.clubCard}>
+                <Pressable
+                  onPress={() => openClubDetail(club, 'community')}
+                  style={styles.clubCard}
+                >
                   <View style={styles.clubTop}>
                     <View style={styles.clubInfo}>
                       <Text style={styles.clubName}>{club.name}</Text>
@@ -241,21 +299,23 @@ export default function ClubScreen({ navigation }: ClubScreenProps) {
                   <Text style={styles.clubDesc} numberOfLines={2}>
                     {club.description}
                   </Text>
+                </Pressable>
+              </View>
+            ))}
+
+            <View style={styles.tileGrid}>
+              <Pressable
+                onPress={() => openClubDetail(myClubs[0])}
+                style={styles.tileCard}
+              >
+                <View style={styles.tileIconWrap}>
+                  <Ionicons name="information-circle-outline" size={20} color={colors.text} />
                 </View>
+                <Text style={styles.tileLabel}>Club Details</Text>
+              </Pressable>
 
-                <View style={styles.tileGrid}>
-                  <Pressable
-                    onPress={() => openClubDetail(club)}
-                    style={styles.tileCard}
-                  >
-                    <View style={styles.tileIconWrap}>
-                      <Ionicons name="information-circle-outline" size={20} color={colors.text} />
-                    </View>
-                    <Text style={styles.tileLabel}>Club Details</Text>
-                  </Pressable>
-
-                  <Pressable
-                    onPress={() => openClubMembers(club)}
+              <Pressable
+                onPress={() => openClubMembers(myClubs[0])}
                     style={styles.tileCard}
                   >
                     <View style={styles.tileIconWrap}>
@@ -280,18 +340,18 @@ export default function ClubScreen({ navigation }: ClubScreenProps) {
                     <Text style={styles.tileLabel}>Leaderboard</Text>
                   </Pressable>
 
-                  <Pressable
-                    onPress={() => handleOpenChallengeModal()}
-                    style={styles.tileCard}
-                  >
-                    <View style={styles.tileIconWrap}>
-                      <Ionicons name="scale-outline" size={20} color={colors.text} />
-                    </View>
-                    <Text style={styles.tileLabel}>Challenge Club</Text>
-                  </Pressable>
+                  {isClubAdmin && (
+                    <Pressable
+                      onPress={() => handleOpenChallengeModal()}
+                      style={styles.tileCard}
+                    >
+                      <View style={styles.tileIconWrap}>
+                        <Ionicons name="scale-outline" size={20} color={colors.text} />
+                      </View>
+                      <Text style={styles.tileLabel}>Challenge Club</Text>
+                    </Pressable>
+                  )}
                 </View>
-              </View>
-            ))}
           </View>
         )}
 
@@ -299,12 +359,14 @@ export default function ClubScreen({ navigation }: ClubScreenProps) {
           <View style={styles.section}>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>Club Challenges</Text>
-              <Pressable
-                onPress={() => handleOpenChallengeModal()}
-                style={styles.challengeActionPill}
-              >
-                <Text style={styles.challengeActionText}>+ Challenge Club</Text>
-              </Pressable>
+              {isClubAdmin && (
+                <Pressable
+                  onPress={() => handleOpenChallengeModal()}
+                  style={styles.challengeActionPill}
+                >
+                  <Text style={styles.challengeActionText}>+ Challenge Club</Text>
+                </Pressable>
+              )}
             </View>
 
             {clubChallenges.map((ch) => (
@@ -489,6 +551,185 @@ export default function ClubScreen({ navigation }: ClubScreenProps) {
                 label="Start Challenge"
                 onPress={handleCreateChallenge}
               />
+            </View>
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+
+      <Modal
+        visible={showCreateClubModal}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowCreateClubModal(false)}
+      >
+        <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Create Club</Text>
+            <Pressable onPress={() => setShowCreateClubModal(false)}>
+              <Ionicons name="close" size={24} color={colors.text} />
+            </Pressable>
+          </View>
+
+          <ScrollView contentContainerStyle={styles.modalBody}>
+            <Text style={styles.fieldLabel}>Club Name *</Text>
+            <TextInput
+              value={newClubName}
+              onChangeText={setNewClubName}
+              placeholder="e.g. East Coast Runners"
+              placeholderTextColor="#9CA3AF"
+              style={styles.modalInput}
+            />
+
+            <Text style={styles.fieldLabel}>Category</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+              {CATEGORY_OPTIONS.map((cat) => {
+                const active = newClubCategory === cat;
+                return (
+                  <Pressable
+                    key={cat}
+                    onPress={() => setNewClubCategory(cat)}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 7,
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: active ? colors.primary : colors.border,
+                      backgroundColor: active ? colors.primarySoft : '#FFFFFF',
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 13,
+                        fontWeight: active ? '600' : '400',
+                        color: active ? colors.primary : colors.text,
+                      }}
+                    >
+                      {cat}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text style={styles.fieldLabel}>Location (Region)</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+              {(['North', 'East', 'South', 'West'] as const).map((region) => {
+                const active = selectedRegion === region;
+                return (
+                  <Pressable
+                    key={region}
+                    onPress={() => {
+                      setSelectedRegion(region);
+                      setNewClubLocation(LOCATION_REGIONS[region][0]);
+                      setShowLocationDropdown(true);
+                    }}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 8,
+                      borderRadius: 8,
+                      alignItems: 'center',
+                      borderWidth: 1,
+                      borderColor: active ? colors.primary : colors.border,
+                      backgroundColor: active ? colors.primarySoft : '#FFFFFF',
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 13,
+                        fontWeight: '600',
+                        color: active ? colors.primary : colors.text,
+                      }}
+                    >
+                      {region}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Pressable
+              onPress={() => setShowLocationDropdown((prev) => !prev)}
+              style={[
+                styles.modalInput,
+                {
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                },
+              ]}
+            >
+              <Text style={{ color: colors.text, fontSize: 14 }}>
+                {newClubLocation} ({selectedRegion})
+              </Text>
+              <Ionicons
+                name={showLocationDropdown ? 'chevron-up' : 'chevron-down'}
+                size={18}
+                color={colors.textMuted}
+              />
+            </Pressable>
+
+            {showLocationDropdown && (
+              <View
+                style={{
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  borderRadius: 10,
+                  backgroundColor: '#FFFFFF',
+                  marginTop: -6,
+                  marginBottom: 12,
+                  overflow: 'hidden',
+                }}
+              >
+                {LOCATION_REGIONS[selectedRegion].map((area) => {
+                  const selected = newClubLocation === area;
+                  return (
+                    <Pressable
+                      key={area}
+                      onPress={() => {
+                        setNewClubLocation(area);
+                        setShowLocationDropdown(false);
+                      }}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 10,
+                        backgroundColor: selected ? colors.primarySoft : '#FFFFFF',
+                        borderBottomWidth: 1,
+                        borderBottomColor: colors.border,
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 14,
+                          color: selected ? colors.primary : colors.text,
+                          fontWeight: selected ? '600' : '400',
+                        }}
+                      >
+                        {area}
+                      </Text>
+                      {selected && (
+                        <Ionicons name="checkmark" size={16} color={colors.primary} />
+                      )}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+
+            <Text style={styles.fieldLabel}>Description</Text>
+            <TextInput
+              value={newClubDescription}
+              onChangeText={setNewClubDescription}
+              placeholder="What is your club about?"
+              placeholderTextColor="#9CA3AF"
+              style={styles.modalInput}
+              multiline
+            />
+
+            <View style={styles.modalFooter}>
+              <PrimaryButton label="Create Club" onPress={handleCreateClub} />
             </View>
           </ScrollView>
         </SafeAreaView>

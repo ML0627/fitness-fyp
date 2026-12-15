@@ -38,18 +38,19 @@ const handleSubmit = async () => {
   setSubmitting(true);
 
   try {
-    const admin = await adminLoginController.loginAdmin(email, password);
-
-    if (admin.ok) {
-      setErrors({});
-      navigation.replace('AdminDashBoard', { account: admin.account });
-      return;
-    }
-
-    if (admin.reason === 'suspended') {
-      setErrors({ general: 'This account has been suspended.' });
-      return;
-    }
+    // TODO: re-enable when Flask backend is running
+    // const admin = await adminLoginController.loginAdmin(email, password);
+    //
+    // if (admin.ok) {
+    //   setErrors({});
+    //   navigation.replace('AdminDashBoard', { account: admin.account });
+    //   return;
+    // }
+    //
+    // if (admin.reason === 'suspended') {
+    //   setErrors({ general: 'This account has been suspended.' });
+    //   return;
+    // }
 
     // Not an admin (or wrong admin credentials): existing normal user login
     const result = await loginController.login(email, password);
