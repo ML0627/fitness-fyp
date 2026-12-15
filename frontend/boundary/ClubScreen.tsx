@@ -1,6 +1,9 @@
+// Boundary Screen for Clubs tab (Use Cases #28 Browse, #29 Join, #30 Leave, #31 Create, #41 Search Competitor Clubs)
+// Controllers used: ClubController, CreateClubController, JoinClubController, LeaveClubController, SearchCompetitorClubsController
+// Navigates to: ClubDetailScreen, ClubMembersScreen, ClubChallengeDetailScreen
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   Alert,
   Modal,
@@ -17,8 +20,18 @@ import {
   ClubChallengeMatch,
   sharedClubController,
 } from '../control/ClubController';
+import { CreateClubController } from '../control/CreateClubController';
+import { JoinClubController } from '../control/JoinClubController';
+import { LeaveClubController } from '../control/LeaveClubController';
+import { SearchCompetitorClubsController } from '../control/SearchCompetitorClubsController';
 import { colors } from '../theme/colors';
 import PrimaryButton from './components/PrimaryButton';
+
+// Controller instances used by this screen
+const createClubController = new CreateClubController();
+const joinClubController = new JoinClubController();
+const leaveClubController = new LeaveClubController();
+const searchCompetitorClubsController = new SearchCompetitorClubsController();
 
 interface ClubScreenProps {
   navigation?: any;
@@ -48,21 +61,23 @@ const LOCATION_REGIONS: Record<'North' | 'East' | 'South' | 'West', string[]> = 
   West: ['Jurong East', 'Jurong West', 'Clementi', 'Bukit Batok', 'Choa Chu Kang', 'Boon Lay'],
 };
 
-export default function ClubScreen({ navigation }: ClubScreenProps) {
+export default function ClubScreen(props: ClubScreenProps) {
+  const navigation = props.navigation;
+
   const [clubs, setClubs] = useState<Club[]>(() => sharedClubController.getClubs());
   const [clubChallenges, setClubChallenges] = useState<ClubChallengeMatch[]>(() =>
     sharedClubController.getClubChallenges(),
   );
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Challenge modal state
+  // Challenge modal inputs
   const [showChallengeModal, setShowChallengeModal] = useState(false);
   const [selectedOpponentId, setSelectedOpponentId] = useState<string>('');
   const [challengeTitle, setChallengeTitle] = useState('');
   const [selectedMetric, setSelectedMetric] = useState(METRIC_OPTIONS[0].label);
   const [challengeTarget, setChallengeTarget] = useState(METRIC_OPTIONS[0].defaultTarget);
 
-  // Create Club modal state
+  // Create Club modal inputs
   const [showCreateClubModal, setShowCreateClubModal] = useState(false);
   const [newClubName, setNewClubName] = useState('');
   const [newClubCategory, setNewClubCategory] = useState('Running');
@@ -70,10 +85,12 @@ export default function ClubScreen({ navigation }: ClubScreenProps) {
   const [newClubLocation, setNewClubLocation] = useState(LOCATION_REGIONS.North[0]);
   const [showLocationDropdown, setShowLocationDropdown] = useState(false);
   const [newClubDescription, setNewClubDescription] = useState('');
+  const [newClubRules, setNewClubRules] = useState('');
 
-  const handleCreateClub = () => {
+  // Use Case #31: Create a new club via CreateClubController, then open ClubDetailScreen
+  function handleCreateClub() {
     const trimmedName = newClubName.trim();
-    if (!trimmedName) {
+    if (trimmedName === '') {
       Alert.alert('Missing Name', 'Please enter a club name.');
       return;
     }
@@ -81,23 +98,40 @@ export default function ClubScreen({ navigation }: ClubScreenProps) {
       Alert.alert('Invalid Name', 'Club name must be at least 3 characters.');
       return;
     }
-    const created = sharedClubController.createClub(
+
+    const created = createClubController.createClub(
+      'current_user',
       trimmedName,
+      newClubDescription.trim(),
       newClubCategory,
       newClubLocation,
       '',
-      newClubDescription.trim(),
+      newClubRules.trim(),
     );
+
+    if (!created) {
+      Alert.alert(
+        'Duplicate Club Name',
+        'A club named "' + trimmedName + '" already exists. Please choose another name.',
+      );
+      return;
+    }
+
+    // Refresh club list and clear form fields
     setClubs(sharedClubController.getClubs());
     setNewClubName('');
     setNewClubCategory('Running');
     setNewClubLocation(LOCATION_REGIONS.North[0]);
     setSelectedRegion('North');
     setNewClubDescription('');
+    setNewClubRules('');
     setShowCreateClubModal(false);
-    Alert.alert('Club Created', `${created.name} has been created!`);
-  };
 
+    // Go to ClubDetailScreen to show the newly created club
+    openClubDetail(created, 'details');
+  }
+
+  // Reload club list whenever we come back to this tab
   useFocusEffect(
     useCallback(() => {
       setClubs(sharedClubController.getClubs());
@@ -107,97 +141,127 @@ export default function ClubScreen({ navigation }: ClubScreenProps) {
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
-  const filteredClubs = useMemo(() => {
-    if (!normalizedQuery) return clubs;
-    return clubs.filter(
-      (club) =>
-        club.name.toLowerCase().includes(normalizedQuery) ||
-        club.category.toLowerCase().includes(normalizedQuery) ||
-        club.location.toLowerCase().includes(normalizedQuery) ||
-        club.members.some((m) => m.name.toLowerCase().includes(normalizedQuery)),
-    );
-  }, [clubs, normalizedQuery]);
+  // Filter the user's joined clubs by search query
+  const myClubs: Club[] = [];
+  for (let i = 0; i < clubs.length; i++) {
+    const club = clubs[i];
+    if (!club.isJoined) {
+      continue;
+    }
+    if (normalizedQuery === '') {
+      myClubs.push(club);
+    } else {
+      const matchName = club.name.toLowerCase().includes(normalizedQuery);
+      const matchCat = club.category.toLowerCase().includes(normalizedQuery);
+      const matchLoc = club.location.toLowerCase().includes(normalizedQuery);
+      if (matchName || matchCat || matchLoc) {
+        myClubs.push(club);
+      }
+    }
+  }
 
-  const myClubs = useMemo(
-    () => filteredClubs.filter((c) => c.isJoined),
-    [filteredClubs],
-  );
+  // Use Case #41: Search unjoined competitor clubs using SearchCompetitorClubsController
+  let searchResults: Club[] = [];
+  if (normalizedQuery !== '') {
+    searchResults = searchCompetitorClubsController.searchCompetitorClubs(searchQuery);
+  }
 
-  const searchResults = useMemo(
-    () => (normalizedQuery ? filteredClubs.filter((c) => !c.isJoined) : []),
-    [filteredClubs, normalizedQuery],
-  );
+  // Other clubs that can be selected as an opponent in the Challenge modal
+  const opponentCandidates: Club[] = [];
+  const firstMyClubId = myClubs.length > 0 ? myClubs[0].id : '';
+  for (let i = 0; i < clubs.length; i++) {
+    if (clubs[i].id !== firstMyClubId) {
+      opponentCandidates.push(clubs[i]);
+    }
+  }
 
-  const opponentCandidates = useMemo(
-    () => clubs.filter((c) => c.id !== myClubs[0]?.id),
-    [clubs, myClubs],
-  );
+  // Check if the current user is an Admin of any joined club
+  let isClubAdmin = false;
+  for (let i = 0; i < myClubs.length; i++) {
+    const members = myClubs[i].members;
+    for (let j = 0; j < members.length; j++) {
+      if (members[j].name.includes('You') && members[j].role === 'Admin') {
+        isClubAdmin = true;
+      }
+    }
+  }
 
-  const isClubAdmin = useMemo(
-    () =>
-      myClubs.some((club) =>
-        club.members.some((m) => m.name.includes('You') && m.role === 'Admin'),
-      ),
-    [myClubs],
-  );
-
-  const openClubMembers = (club: Club) => {
+  // Navigate to ClubMembersScreen
+  function openClubMembers(club: Club) {
     const parentNav = navigation?.getParent?.();
     if (parentNav?.navigate) {
       parentNav.navigate('ClubMembers', { club });
     } else {
       navigation?.navigate?.('ClubMembers', { club });
     }
-  };
+  }
 
-  const openClubDetail = (club: Club, mode: 'details' | 'community' = 'details') => {
+  // Navigate to ClubDetailScreen
+  function openClubDetail(club: Club, mode: 'details' | 'community' = 'details') {
     const parentNav = navigation?.getParent?.();
     if (parentNav?.navigate) {
       parentNav.navigate('ClubDetail', { club, mode });
     } else {
       navigation?.navigate?.('ClubDetail', { club, mode });
     }
-  };
+  }
 
-  const openChallengeDetail = (challenge: ClubChallengeMatch) => {
+  // Navigate to ClubChallengeDetailScreen
+  function openChallengeDetail(challenge: ClubChallengeMatch) {
     const parentNav = navigation?.getParent?.();
     if (parentNav?.navigate) {
       parentNav.navigate('ClubChallengeDetail', { challenge });
     } else {
       navigation?.navigate?.('ClubChallengeDetail', { challenge });
     }
-  };
+  }
 
-  const handleOpenChallengeModal = (opponent?: Club) => {
+  // Open the Challenge a Club popup
+  function handleOpenChallengeModal(opponent?: Club) {
     if (myClubs.length === 0) {
       Alert.alert('Join a Club First', 'You need to be in a club to challenge another club.');
       return;
     }
-    const defaultOpponent = opponent ?? opponentCandidates[0];
+
+    let defaultOpponent = opponent;
+    if (!defaultOpponent && opponentCandidates.length > 0) {
+      defaultOpponent = opponentCandidates[0];
+    }
+
     if (!defaultOpponent) {
       Alert.alert('No Opponent Clubs', 'There are no other clubs available to challenge.');
       return;
     }
+
     setSelectedOpponentId(defaultOpponent.id);
     setChallengeTitle('');
     setSelectedMetric(METRIC_OPTIONS[0].label);
     setChallengeTarget(METRIC_OPTIONS[0].defaultTarget);
     setShowChallengeModal(true);
-  };
+  }
 
-  const handleCreateChallenge = () => {
+  // Save a new club challenge via ClubController
+  function handleCreateChallenge() {
     const myClub = myClubs[0];
-    const opponent = clubs.find((c) => c.id === selectedOpponentId);
-    if (!myClub || !opponent) return;
+    let opponent: Club | undefined = undefined;
+    for (let i = 0; i < clubs.length; i++) {
+      if (clubs[i].id === selectedOpponentId) {
+        opponent = clubs[i];
+        break;
+      }
+    }
+    if (!myClub || !opponent) {
+      return;
+    }
 
     const trimmedTitle = challengeTitle.trim();
-    if (!trimmedTitle || trimmedTitle.length < 3) {
+    if (trimmedTitle === '' || trimmedTitle.length < 3) {
       Alert.alert('Invalid Title', 'Please enter a challenge title (at least 3 characters).');
       return;
     }
 
     const trimmedTarget = challengeTarget.trim();
-    if (!trimmedTarget) {
+    if (trimmedTarget === '') {
       Alert.alert('Missing Target', 'Please enter a challenge target.');
       return;
     }
@@ -214,21 +278,26 @@ export default function ClubScreen({ navigation }: ClubScreenProps) {
     setClubChallenges(sharedClubController.getClubChallenges());
     setShowChallengeModal(false);
     openChallengeDetail(created);
-  };
+  }
 
-  const handleToggleJoin = (club: Club) => {
+  // Use Cases #29 (Join) and #30 (Leave): calls JoinClubController or LeaveClubController
+  function handleToggleJoin(club: Club) {
     if (club.isJoined) {
       Alert.alert(
         'Leave Club',
-        `Are you sure you want to leave ${club.name}?`,
+        'Are you sure you want to leave ' + club.name + '?',
         [
           { text: 'Cancel', style: 'cancel' },
           {
             text: 'Leave',
             style: 'destructive',
             onPress: () => {
-              const updated = sharedClubController.toggleJoinClub(club.id);
-              setClubs(updated);
+              const left = leaveClubController.leaveClub('current_user', club.id);
+              if (left) {
+                setClubs(sharedClubController.getClubs());
+              } else {
+                Alert.alert('Error', 'Membership not found.');
+              }
             },
           },
         ],
@@ -236,10 +305,14 @@ export default function ClubScreen({ navigation }: ClubScreenProps) {
       return;
     }
 
-    const updated = sharedClubController.toggleJoinClub(club.id);
-    setClubs(updated);
-    Alert.alert('Joined Club', `Welcome to ${club.name}!`);
-  };
+    const joined = joinClubController.joinClub('current_user', club.id);
+    if (joined) {
+      setClubs(sharedClubController.getClubs());
+      Alert.alert('Joined Club', 'Welcome to ' + club.name + '!');
+    } else {
+      Alert.alert('Unable to Join', 'You are already a member or this club cannot be joined.');
+    }
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
@@ -435,7 +508,7 @@ export default function ClubScreen({ navigation }: ClubScreenProps) {
 
             {searchResults.length === 0 ? (
               <Text style={styles.noResults}>
-                No matching clubs found for "{searchQuery}".
+                No clubs found for "{searchQuery}". Try a different search term.
               </Text>
             ) : (
               searchResults.map((club) => (
@@ -740,6 +813,16 @@ export default function ClubScreen({ navigation }: ClubScreenProps) {
               value={newClubDescription}
               onChangeText={setNewClubDescription}
               placeholder="What is your club about?"
+              placeholderTextColor="#9CA3AF"
+              style={styles.modalInput}
+              multiline
+            />
+
+            <Text style={styles.fieldLabel}>Club Rules & Guidelines (Optional)</Text>
+            <TextInput
+              value={newClubRules}
+              onChangeText={setNewClubRules}
+              placeholder="e.g. Respect all members, arrive 10 mins early..."
               placeholderTextColor="#9CA3AF"
               style={styles.modalInput}
               multiline

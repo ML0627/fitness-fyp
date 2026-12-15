@@ -1,3 +1,5 @@
+// Boundary Screen: View 1v1 Club Challenge, Equalizer scoring, and Challenge Leaderboard (Use Case #33)
+// Opened from: ClubScreen.tsx ("Leaderboard" / challenge card) or ClubDetailScreen.tsx ("View Challenge")
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
@@ -13,8 +15,9 @@ import { colors } from '../theme/colors';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'ClubChallengeDetail'>;
 
-export default function ClubChallengeDetailScreen({ navigation, route }: Props) {
-  const { challenge } = route.params;
+export default function ClubChallengeDetailScreen(props: Props) {
+  const navigation = props.navigation;
+  const challenge = props.route.params.challenge;
 
   return (
     <SafeAreaView style={styles.root}>

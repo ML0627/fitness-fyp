@@ -22,7 +22,7 @@ export type AuthStackParamList = {
   AdminDashBoard: { account?: Account } | undefined;
   Profile: { user?: User } | undefined;
   UpdateAccount: { user?: User } | undefined;
-  ClubDetail: { club: ControllerClub };
+  ClubDetail: { club: ControllerClub; mode?: 'details' | 'community' };
   ClubMembers: { club: ControllerClub };
   ClubChallengeDetail: { challenge: ClubChallengeMatch };
   MemberProfile: {

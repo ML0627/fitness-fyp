@@ -1,8 +1,6 @@
-// Use case: Home Dashboard
-// One use case, one controller (BCE Pattern).
-// Base / Boundary: HomeScreen
-// Controller: HomeController
-// Entity: User
+// Controller for Home Dashboard
+// Called by: HomeScreen.tsx
+// Entity used: User.ts
 import { User } from '../entity/User';
 
 export interface DailyActivityStats {
@@ -26,12 +24,19 @@ export interface RecommendedWorkout {
 }
 
 export class HomeController {
-  // Retrieves daily tracking stats for the authenticated user
+  // Get daily activity numbers for HomeScreen
   getDailyStats(user?: User): DailyActivityStats {
-    const isVeryActive = user?.activityLevel === 'very_active';
+    let caloriesBurned = 640;
+    let caloriesTarget = 800;
+
+    if (user && user.activityLevel === 'very_active') {
+      caloriesBurned = 750;
+      caloriesTarget = 900;
+    }
+
     return {
-      caloriesBurned: isVeryActive ? 750 : 640,
-      caloriesTarget: isVeryActive ? 900 : 800,
+      caloriesBurned: caloriesBurned,
+      caloriesTarget: caloriesTarget,
       activeMinutes: 42,
       activeMinutesTarget: 45,
       steps: 8420,

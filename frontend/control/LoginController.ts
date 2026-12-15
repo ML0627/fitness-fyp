@@ -1,7 +1,6 @@
-// Use case: Log In
-// One use case, one controller (BCE Pattern).
-// Boundary: LoginScreen
-// Entity: User
+// Controller for Use Case #20: Log In (Registered User)
+// Called by: LoginScreen.tsx
+// Entity used: User.ts
 import { User } from '../entity/User';
 
 export type LoginErrors = {
@@ -15,30 +14,33 @@ export type LoginResult =
   | { ok: false; errors: LoginErrors };
 
 export class LoginController {
+  // Check email + password and return a User object if valid
   login(email: string, password: string): LoginResult {
     const errors: LoginErrors = {};
     const trimmedEmail = email.trim();
 
-    if (!trimmedEmail) {
+    if (trimmedEmail === '') {
       errors.email = 'Email is required.';
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       errors.email = 'Enter a valid email address.';
     }
 
-    if (!password) {
+    if (password === '') {
       errors.password = 'Password is required.';
     } else if (password.length < 8) {
       errors.password = 'Password must be at least 8 characters.';
     }
 
     if (Object.keys(errors).length > 0) {
-      return { ok: false, errors };
+      return { ok: false, errors: errors };
     }
 
-    const userName = trimmedEmail.split('@')[0];
+    const emailFront = trimmedEmail.split('@')[0];
+    const displayName = emailFront.charAt(0).toUpperCase() + emailFront.slice(1);
+
     const user = new User({
       email: trimmedEmail,
-      name: userName.charAt(0).toUpperCase() + userName.slice(1),
+      name: displayName,
       authProvider: 'email',
       pdpaAccepted: true,
       fitnessGoal: 'stay_fit',
@@ -48,14 +50,12 @@ export class LoginController {
     });
 
     console.log('Login successful', { email: user.email, provider: user.authProvider });
-    return { ok: true, user };
+    return { ok: true, user: user };
   }
 
-  // Use case: Sign in using Google / Gmail
+  // Sign in with Google (simulated for frontend demo)
   async loginWithGoogle(): Promise<LoginResult> {
     try {
-      // Simulates the standard Google OAuth token exchange
-      // In production, wire to Supabase auth with: supabase.auth.signInWithOAuth({ provider: 'google' })
       const simulatedGoogleUser = new User({
         email: 'athlete.user@gmail.com',
         name: 'Google Athlete',
@@ -75,7 +75,10 @@ export class LoginController {
 
       return { ok: true, user: simulatedGoogleUser };
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Google Sign-In failed.';
+      let message = 'Google Sign-In failed.';
+      if (err instanceof Error) {
+        message = err.message;
+      }
       return {
         ok: false,
         errors: { general: message },

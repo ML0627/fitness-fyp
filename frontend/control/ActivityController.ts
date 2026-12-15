@@ -1,5 +1,5 @@
-// Use case: Activity Analytics & History
-// BCE Pattern - Controller
+// Controller for Use Case #27: Activity Analytics & Workout History
+// Called by: ActivityScreen.tsx
 import { Ionicons } from '@expo/vector-icons';
 
 export interface ActivityHistoryItem {

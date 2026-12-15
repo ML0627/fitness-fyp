@@ -1,5 +1,9 @@
+// Boundary Screen for Profile & Settings (Use Case #21 Log Out, links to Use Case #22 Update Account)
+// Opened from: HomeScreen.tsx (top-left user avatar)
+// Controller used: ProfileController.ts
+// Navigates to: UpdateAccountScreen.tsx ("Edit" button), WelcomeScreen.tsx (on Log Out)
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   Modal,
@@ -26,10 +30,18 @@ interface ProfileScreenProps {
 
 const profileController = new ProfileController();
 
-export default function ProfileScreen({ navigation, route }: ProfileScreenProps) {
+export default function ProfileScreen(props: ProfileScreenProps) {
+  const navigation = props.navigation;
+  const route = props.route;
   const user = route?.params?.user;
   const initialProfile = profileController.getProfileData(user);
   const [profile, setProfile] = useState(initialProfile);
+
+  // Refresh displayed profile whenever UpdateAccountScreen sends back an updated user
+  useEffect(() => {
+    setProfile(profileController.getProfileData(user));
+  }, [user]);
+
   const [editVisible, setEditVisible] = useState(false);
   const [draftName, setDraftName] = useState(initialProfile.name);
   const [draftHeight, setDraftHeight] = useState(initialProfile.height.replace(/\D/g, ''));
@@ -38,7 +50,7 @@ export default function ProfileScreen({ navigation, route }: ProfileScreenProps)
   const [draftGoal, setDraftGoal] = useState(initialProfile.fitnessGoal);
   const [draftActivity, setDraftActivity] = useState(initialProfile.activityLevel);
 
-  const openEditModal = () => {
+  function openEditModal() {
     setDraftName(profile.name);
     setDraftHeight(profile.height.replace(/\D/g, ''));
     setDraftWeight(profile.weight.replace(/\D/g, ''));
@@ -46,59 +58,60 @@ export default function ProfileScreen({ navigation, route }: ProfileScreenProps)
     setDraftGoal(profile.fitnessGoal);
     setDraftActivity(profile.activityLevel);
     setEditVisible(true);
-  };
+  }
 
-  const handleSaveProfile = () => {
+  function handleSaveProfile() {
     const trimmedName = draftName.trim();
-    if (!trimmedName || trimmedName.length < 2) {
+    if (trimmedName === '' || trimmedName.length < 2) {
       Alert.alert('Invalid Name', 'Name must be at least 2 characters.');
       return;
     }
 
     const ageNum = Number(draftAge);
-    if (!draftAge.trim() || isNaN(ageNum) || ageNum < 13 || ageNum > 100) {
+    if (draftAge.trim() === '' || isNaN(ageNum) || ageNum < 13 || ageNum > 100) {
       Alert.alert('Invalid Age', 'Enter a valid age between 13 and 100.');
       return;
     }
 
     const h = Number(draftHeight);
-    if (!draftHeight.trim() || isNaN(h) || h < 80 || h > 260) {
+    if (draftHeight.trim() === '' || isNaN(h) || h < 80 || h > 260) {
       Alert.alert('Invalid Height', 'Height must be between 80cm and 260cm.');
       return;
     }
 
     const w = Number(draftWeight);
-    if (!draftWeight.trim() || isNaN(w) || w < 25 || w > 350) {
+    if (draftWeight.trim() === '' || isNaN(w) || w < 25 || w > 350) {
       Alert.alert('Invalid Weight', 'Weight must be between 25kg and 350kg.');
       return;
     }
 
     const bmiNum = w / Math.pow(h / 100, 2);
     const bmi = bmiNum.toFixed(1);
-    const bmiCategory =
-      bmiNum < 18.5
-        ? 'Underweight'
-        : bmiNum < 25
-          ? 'Normal'
-          : bmiNum < 30
-            ? 'Overweight'
-            : 'Obese';
+    let bmiCategory = 'Obese';
+    if (bmiNum < 18.5) {
+      bmiCategory = 'Underweight';
+    } else if (bmiNum < 25) {
+      bmiCategory = 'Normal';
+    } else if (bmiNum < 30) {
+      bmiCategory = 'Overweight';
+    }
 
     setProfile({
       ...profile,
       name: trimmedName,
-      height: `${h} cm`,
-      weight: `${w} kg`,
-      age: `${ageNum} yrs`,
+      height: h + ' cm',
+      weight: w + ' kg',
+      age: ageNum + ' yrs',
       fitnessGoal: draftGoal.trim() || profile.fitnessGoal,
       activityLevel: draftActivity.trim() || profile.activityLevel,
-      bmi,
-      bmiCategory,
+      bmi: bmi,
+      bmiCategory: bmiCategory,
     });
     setEditVisible(false);
-  };
+  }
 
-  const handleLogout = () => {
+  // Use Case #21: Confirm log out and go back to WelcomeScreen
+  function handleLogout() {
     Alert.alert(
       'Log Out',
       'Are you sure you want to log out of ClubFit?',
@@ -120,11 +133,11 @@ export default function ProfileScreen({ navigation, route }: ProfileScreenProps)
         },
       ],
     );
-  };
+  }
 
-  const handleEditNotice = (settingName: string) => {
-    Alert.alert(settingName, `${settingName} settings are up to date.`);
-  };
+  function handleEditNotice(settingName: string) {
+    Alert.alert(settingName, settingName + ' settings are up to date.');
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>

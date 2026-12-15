@@ -1,6 +1,10 @@
+// Chat popup for Use Case #39 (Chat Club Member)
+// Opened from: MemberProfileScreen.tsx and ClubMembersScreen.tsx
+// Links to: ChatClubMemberController.ts -> ClubController.ts
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -12,8 +16,11 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ChatClubMemberController } from '../../control/ChatClubMemberController';
 import { ClubMember } from '../../control/ClubController';
 import { colors } from '../../theme/colors';
+
+const chatController = new ChatClubMemberController();
 
 interface ChatMessage {
   id: string;
@@ -29,45 +36,94 @@ interface MemberChatModalProps {
   onClose: () => void;
 }
 
-export default function MemberChatModal({
-  visible,
-  member,
-  clubName,
-  onClose,
-}: MemberChatModalProps) {
-  const [draft, setDraft] = useState('');
+export default function MemberChatModal(props: MemberChatModalProps) {
+  const visible = props.visible;
+  const member = props.member;
+  const clubName = props.clubName;
+  const onClose = props.onClose;
+
+  // What the user is currently typing in the input box
+  const [messageText, setMessageText] = useState('');
+  // List of chat bubbles shown on screen
   const [messages, setMessages] = useState<ChatMessage[]>([]);
 
+  // Runs every time the chat popup opens for a member
   useEffect(() => {
-    if (member) {
-      setMessages([
-        {
-          id: `init-${member.id}`,
-          sender: 'them',
-          text: `Hey! Are you joining the next ${clubName} session?`,
-          time: '08:15 AM',
-        },
-      ]);
-      setDraft('');
+    if (!visible || !member) {
+      return;
     }
-  }, [member?.id, clubName]);
 
-  const handleSendMessage = () => {
-    const trimmed = draft.trim();
-    if (!trimmed) return;
-    setMessages((prev) => [
-      ...prev,
+    // Start with one default welcome message from the club member
+    const list: ChatMessage[] = [
       {
-        id: `${Date.now()}`,
-        sender: 'me',
-        text: trimmed,
-        time: 'Just now',
+        id: 'init-' + member.id,
+        sender: 'them',
+        text: 'Hey! Are you joining the next ' + clubName + ' session?',
+        time: '08:15 AM',
       },
-    ]);
-    setDraft('');
-  };
+    ];
 
-  if (!member) return null;
+    // Load older messages saved in ChatClubMemberController.ts
+    const saved = chatController.getMessages(member.id);
+    for (let i = 0; i < saved.length; i++) {
+      const item = saved[i];
+      let senderType: 'me' | 'them' = 'them';
+      if (item.senderId === 'current_user') {
+        senderType = 'me';
+      }
+
+      list.push({
+        id: item.messageId,
+        sender: senderType,
+        text: item.content,
+        time: 'Sent',
+      });
+    }
+
+    setMessages(list);
+    setMessageText('');
+  }, [visible, member, clubName]);
+
+  // Runs when the user presses the Send button
+  function handleSendMessage() {
+    if (!member) {
+      return;
+    }
+
+    const cleanText = messageText.trim();
+    if (cleanText === '') {
+      return;
+    }
+
+    // Call controller to save the message (Use Case #39)
+    const sent = chatController.chatClubMember('current_user', member.id, cleanText);
+    if (sent === false) {
+      Alert.alert('Send Failed', 'Could not send message. Please try again.');
+      return;
+    }
+
+    // Add the new message to the screen and clear the text box
+    const newMsg: ChatMessage = {
+      id: String(Date.now()),
+      sender: 'me',
+      text: cleanText,
+      time: 'Just now',
+    };
+
+    const updatedList = messages.concat(newMsg);
+    setMessages(updatedList);
+    setMessageText('');
+  }
+
+  if (!member) {
+    return null;
+  }
+
+  const isEmpty = messageText.trim() === '';
+  let sendButtonStyle: any = styles.sendBtn;
+  if (isEmpty) {
+    sendButtonStyle = [styles.sendBtn, styles.sendBtnDisabled];
+  }
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -91,44 +147,42 @@ export default function MemberChatModal({
             contentContainerStyle={styles.messagesList}
             showsVerticalScrollIndicator={false}
           >
-            {messages.map((msg) => (
-              <View
-                key={msg.id}
-                style={[
-                  styles.bubble,
-                  msg.sender === 'me' ? styles.bubbleMe : styles.bubbleThem,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.bubbleText,
-                    msg.sender === 'me' && styles.bubbleTextMe,
-                  ]}
-                >
-                  {msg.text}
-                </Text>
-                <Text
-                  style={[
-                    styles.bubbleTime,
-                    msg.sender === 'me' && styles.bubbleTimeMe,
-                  ]}
-                >
-                  {msg.time}
-                </Text>
-              </View>
-            ))}
+            {messages.map((msg) => {
+              const isMe = msg.sender === 'me';
+
+              let bubbleStyle: any = [styles.bubble, styles.bubbleThem];
+              let textStyle: any = styles.bubbleText;
+              let timeStyle: any = styles.bubbleTime;
+
+              if (isMe) {
+                bubbleStyle = [styles.bubble, styles.bubbleMe];
+                textStyle = [styles.bubbleText, styles.bubbleTextMe];
+                timeStyle = [styles.bubbleTime, styles.bubbleTimeMe];
+              }
+
+              return (
+                <View key={msg.id} style={bubbleStyle}>
+                  <Text style={textStyle}>{msg.text}</Text>
+                  <Text style={timeStyle}>{msg.time}</Text>
+                </View>
+              );
+            })}
           </ScrollView>
 
           <View style={styles.composer}>
             <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              placeholder={`Message ${member.name}...`}
+              value={messageText}
+              onChangeText={setMessageText}
+              placeholder={'Message ' + member.name + '...'}
               placeholderTextColor="#9CA3AF"
               style={styles.composerInput}
               onSubmitEditing={handleSendMessage}
             />
-            <Pressable onPress={handleSendMessage} style={styles.sendBtn}>
+            <Pressable
+              onPress={handleSendMessage}
+              disabled={isEmpty}
+              style={sendButtonStyle}
+            >
               <Ionicons name="send" size={18} color="#FFFFFF" />
             </Pressable>
           </View>
@@ -240,5 +294,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#1C1C1E',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  sendBtnDisabled: {
+    opacity: 0.4,
   },
 });

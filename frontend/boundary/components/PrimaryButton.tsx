@@ -1,3 +1,4 @@
+// Reusable primary button used across Welcome, Auth, Club, and Modal screens
 import { Pressable, StyleProp, StyleSheet, Text, ViewStyle } from 'react-native';
 import { colors } from '../../theme/colors';
 
@@ -9,32 +10,51 @@ type PrimaryButtonProps = {
   style?: StyleProp<ViewStyle>;
 };
 
+export default function PrimaryButton(props: PrimaryButtonProps) {
+  const label = props.label;
+  const onPress = props.onPress;
+  const variant = props.variant || 'solid';
+  const disabled = props.disabled === true;
+  const customStyle = props.style;
 
-export default function PrimaryButton({
-  label,
-  onPress,
-  variant = 'solid',
-  disabled = false,
-  style,
-}: PrimaryButtonProps) {
   const isOutline = variant === 'outline';
+  let textStyle = [styles.label, styles.solidLabel];
+  if (isOutline) {
+    textStyle = [styles.label, styles.outlineLabel];
+  }
 
   return (
     <Pressable
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.base,
-        isOutline ? styles.outline : styles.solid,
-        pressed && !disabled && (isOutline ? styles.outlinePressed : styles.solidPressed),
-        disabled && styles.disabled,
-        style,
-      ]}
+      style={({ pressed }) => {
+        const list: any[] = [styles.base];
+        if (isOutline) {
+          list.push(styles.outline);
+        } else {
+          list.push(styles.solid);
+        }
+
+        if (pressed && !disabled) {
+          if (isOutline) {
+            list.push(styles.outlinePressed);
+          } else {
+            list.push(styles.solidPressed);
+          }
+        }
+
+        if (disabled) {
+          list.push(styles.disabled);
+        }
+
+        if (customStyle) {
+          list.push(customStyle);
+        }
+        return list;
+      }}
     >
-      <Text style={[styles.label, isOutline ? styles.outlineLabel : styles.solidLabel]}>
-        {label}
-      </Text>
+      <Text style={textStyle}>{label}</Text>
     </Pressable>
   );
 }

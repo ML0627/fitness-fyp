@@ -1,3 +1,5 @@
+// Boundary Screen: Sign Up or Login choice screen
+// Navigates to: SignUpScreen.tsx or LoginScreen.tsx
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,7 +9,9 @@ import { colors } from '../theme/colors';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'AuthChoice'>;
 
-export default function AuthChoiceScreen({ navigation }: Props) {
+export default function AuthChoiceScreen(props: Props) {
+  const navigation = props.navigation;
+
   return (
     <SafeAreaView style={styles.root}>
       <View style={styles.content}>

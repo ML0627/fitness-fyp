@@ -1,3 +1,6 @@
+// Boundary Screen for Use Case #27: View Workout History & Weekly Activity
+// Opened from: MainTabNavigator ("Activity" tab)
+// Controller used: ActivityController.ts
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import {
@@ -18,24 +21,36 @@ import { colors } from '../theme/colors';
 const activityController = new ActivityController();
 
 export default function ActivityScreen() {
+  // Load weekly overview and past workouts from ActivityController.ts
   const weeklySummary = activityController.getWeeklySummary();
   const allHistory = activityController.getActivityHistory();
 
   const [selectedFilter, setSelectedFilter] = useState<string>('All');
-
   const filters = ['All', 'Running', 'Strength', 'Cardio', 'Mobility'];
 
-  const filteredHistory = allHistory.filter((item) => {
-    if (selectedFilter === 'All') return true;
-    return item.category.toLowerCase() === selectedFilter.toLowerCase();
-  });
+  // Filter workout list by the selected category chip
+  const filteredHistory: ActivityHistoryItem[] = [];
+  for (let i = 0; i < allHistory.length; i++) {
+    const item = allHistory[i];
+    if (selectedFilter === 'All') {
+      filteredHistory.push(item);
+    } else if (item.category.toLowerCase() === selectedFilter.toLowerCase()) {
+      filteredHistory.push(item);
+    }
+  }
 
-  const handleItemPress = (item: ActivityHistoryItem) => {
-    Alert.alert(
-      item.title,
-      `Category: ${item.category}\nDate: ${item.date}\nDuration: ${item.duration}\nCalories Burned: ${item.calories} kcal\n${item.tag ? `Details: ${item.tag}` : ''}`,
-    );
-  };
+  // Show popup with full workout details when user taps a row
+  function handleItemPress(item: ActivityHistoryItem) {
+    let details =
+      'Category: ' + item.category +
+      '\nDate: ' + item.date +
+      '\nDuration: ' + item.duration +
+      '\nCalories Burned: ' + item.calories + ' kcal';
+    if (item.tag) {
+      details = details + '\nDetails: ' + item.tag;
+    }
+    Alert.alert(item.title, details);
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>

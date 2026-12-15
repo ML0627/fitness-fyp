@@ -1,3 +1,7 @@
+// Boundary Screen for Use Case #22: Update Account (Registered User)
+// Opened from: ProfileScreen.tsx ("Edit" button)
+// Controller used: UpdateAccountController.ts (which calls Account.updateAccount in entity/Account.ts)
+// Returns to: ProfileScreen.tsx with the updated User object
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import {
@@ -10,10 +14,12 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ApiError } from '../api';
 import {
   UpdateAccountController,
   UpdateAccountErrors,
 } from '../control/UpdateAccountController';
+import { AccountGender } from '../entity/Account';
 import { User } from '../entity/User';
 import { colors } from '../theme/colors';
 
@@ -28,34 +34,70 @@ interface UpdateAccountScreenProps {
 
 const updateAccountController = new UpdateAccountController();
 
-export default function UpdateAccountScreen({ navigation, route }: UpdateAccountScreenProps) {
+// Convert User gender ('male'/'female'/'other') to AccountGender ('M'/'F'/'O') for Account.ts
+function getGenderCode(gender?: User['gender']): AccountGender {
+  if (gender === 'male') {
+    return 'M';
+  }
+  if (gender === 'female') {
+    return 'F';
+  }
+  return 'O';
+}
+
+// Estimate date of birth from age (defaults to 25 years old if age is not set)
+function getDobFromAge(age?: number): Date {
+  let years = 25;
+  if (age && age >= 13 && age <= 100) {
+    years = age;
+  }
+  const today = new Date();
+  return new Date(today.getFullYear() - years, today.getMonth(), today.getDate());
+}
+
+export default function UpdateAccountScreen(props: UpdateAccountScreenProps) {
+  const navigation = props.navigation;
+  const route = props.route;
   const user = route?.params?.user;
 
-  const [username, setUsername] = useState(user?.name ?? '');
-  const [email, setEmail] = useState(user?.email ?? '');
+  let startWeight = '';
+  if (user && user.weight) {
+    startWeight = String(user.weight);
+  }
+  let startHeight = '';
+  if (user && user.height) {
+    startHeight = String(user.height);
+  }
+
+  const [username, setUsername] = useState(user?.name || '');
+  const [email, setEmail] = useState(user?.email || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [weight, setWeight] = useState(user?.weight ? String(user.weight) : '');
-  const [height, setHeight] = useState(user?.height ? String(user.height) : '');
+  const [weight, setWeight] = useState(startWeight);
+  const [height, setHeight] = useState(startHeight);
   const [errors, setErrors] = useState<UpdateAccountErrors>({});
   const [saving, setSaving] = useState(false);
 
-  const clearError = (field: keyof UpdateAccountErrors) => {
+  // Clear one field's error text when the user starts typing again
+  function clearError(field: keyof UpdateAccountErrors) {
     if (errors[field]) {
-      setErrors((prev) => ({ ...prev, [field]: undefined }));
+      setErrors({ ...errors, [field]: undefined });
     }
-  };
+  }
 
-  const submitUpdateAccount = async () => {
+  // Step 1: Validate inputs with UpdateAccountController.validate()
+  // Step 2: Send updated details to UpdateAccountController.updateAccount() -> Account.updateAccount()
+  // Step 3: Go back to ProfileScreen with the updated User data
+  async function submitUpdateAccount() {
     const validationErrors = updateAccountController.validate({
-      username,
-      email,
-      currentPassword,
-      newPassword,
-      confirmPassword,
-      weight,
-      height,
+      username: username,
+      email: email,
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+      confirmPassword: confirmPassword,
+      weight: weight,
+      height: height,
     });
 
     if (Object.keys(validationErrors).length > 0) {
@@ -65,37 +107,94 @@ export default function UpdateAccountScreen({ navigation, route }: UpdateAccount
 
     setErrors({});
     setSaving(true);
+
+    const cleanUsername = username.trim();
+    const cleanEmail = email.trim();
+
+    let newHeight = 0;
+    if (height.trim() !== '') {
+      newHeight = Number(height);
+    } else if (user && user.height) {
+      newHeight = user.height;
+    }
+
+    let newWeight = 0;
+    if (weight.trim() !== '') {
+      newWeight = Number(weight);
+    } else if (user && user.weight) {
+      newWeight = user.weight;
+    }
+
+    let accountId = 'local-user';
+    if (user && user.id) {
+      accountId = user.id;
+    }
+
+    // Updated User object to pass back to ProfileScreen.tsx
+    const updatedUser = new User({
+      id: accountId,
+      email: cleanEmail,
+      name: cleanUsername,
+      gender: user?.gender,
+      age: user?.age,
+      height: newHeight || user?.height,
+      weight: newWeight || user?.weight,
+      fitnessGoal: user?.fitnessGoal,
+      activityLevel: user?.activityLevel,
+      pdpaAccepted: user ? user.pdpaAccepted : true,
+      pdpaAcceptedAt: user?.pdpaAcceptedAt,
+      authProvider: user?.authProvider || 'email',
+    });
+
+    function goBackToProfile() {
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      if (navigation?.navigate) {
+        navigation.navigate('Profile', { user: updatedUser });
+      } else {
+        navigation?.goBack?.();
+      }
+    }
+
     try {
-      const accountId = user?.id ?? '';
       const ok = await updateAccountController.updateAccount(
         accountId,
-        username.trim(),
-        email.trim(),
-        new Date(),
-        (user?.gender as any) ?? 'Male',
-        Number(height) || 0,
-        Number(weight) || 0,
-        '',
+        cleanUsername,
+        cleanEmail,
+        getDobFromAge(user?.age),
+        getGenderCode(user?.gender),
+        newHeight,
+        newWeight,
+        'registered_user',
         currentPassword || undefined,
         newPassword || undefined,
       );
 
       if (ok) {
-        setCurrentPassword('');
-        setNewPassword('');
-        setConfirmPassword('');
         Alert.alert('Success', 'Account updated successfully.', [
-          { text: 'OK', onPress: () => navigation?.goBack?.() },
+          { text: 'OK', onPress: goBackToProfile },
         ]);
       } else {
-        Alert.alert('Update Failed', 'Could not update account. Please try again.');
+        Alert.alert(
+          'Update Failed',
+          'Could not update account. The username or email may already be in use.',
+        );
       }
-    } catch {
-      Alert.alert('Error', 'Unable to reach server.');
+    } catch (err) {
+      if (err instanceof ApiError) {
+        // Real error returned by Flask backend (e.g. 400 / 404 / 409)
+        Alert.alert('Update Failed', err.message || 'Could not update account.');
+      } else {
+        // Flask backend is offline, so save changes locally for this session
+        Alert.alert('Saved Locally', 'Account details updated for this session.', [
+          { text: 'OK', onPress: goBackToProfile },
+        ]);
+      }
     } finally {
       setSaving(false);
     }
-  };
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>

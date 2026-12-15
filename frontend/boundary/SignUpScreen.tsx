@@ -1,3 +1,8 @@
+// Boundary Screen for Use Case #43: Create Account (Guest User)
+// Opened from: WelcomeScreen.tsx ("Create Account") or LoginScreen.tsx
+// Controller used: CreateAccountController.ts (creates User entity in entity/User.ts)
+// Modal used: components/PDPAConsentModal.tsx
+// Navigates to: Home (MainTabNavigator) on success, WelcomeScreen on PDPA decline
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useState } from 'react';
@@ -26,7 +31,9 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'SignUp'>;
 
 const createAccountController = new CreateAccountController();
 
-export default function SignUpScreen({ navigation }: Props) {
+export default function SignUpScreen(props: Props) {
+  const navigation = props.navigation;
+
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -37,42 +44,72 @@ export default function SignUpScreen({ navigation }: Props) {
   const [submitting, setSubmitting] = useState(false);
   const [showPdpaModal, setShowPdpaModal] = useState(false);
 
-  const handleSubmit = (overridePdpa?: boolean) => {
-    const isConsentGiven = overridePdpa !== undefined ? overridePdpa : pdpaAccepted;
+  // Step 1: Validate username, email, password, confirmPassword via CreateAccountController
+  // Step 2: If valid and PDPA not accepted yet, open PDPAConsentModal
+  // Step 3: After user accepts PDPA, create User and navigate to Home
+  function handleSubmit(acceptedFromModal?: boolean) {
+    let hasAcceptedPdpa = pdpaAccepted;
+    if (acceptedFromModal === true) {
+      hasAcceptedPdpa = true;
+    }
 
-    if (!isConsentGiven) {
+    const formData: CreateAccountFormData = {
+      name: name,
+      email: email,
+      password: password,
+      confirmPassword: confirmPassword,
+      gender: 'prefer_not_to_say',
+      age: '25',
+      height: '170',
+      weight: '65',
+      fitnessGoal: 'stay_fit',
+      activityLevel: 'moderately_active',
+      pdpaAccepted: true,
+    };
+
+    // Check input fields first so invalid fields show errors before the PDPA modal appears
+    const checkResult = createAccountController.createAccount(formData);
+    if (checkResult.ok === false) {
+      setErrors(checkResult.errors);
+      return;
+    }
+
+    setErrors({});
+
+    // Ask for PDPA consent before finishing sign up
+    if (hasAcceptedPdpa === false) {
       setShowPdpaModal(true);
       return;
     }
 
     setSubmitting(true);
     try {
-      const formData: CreateAccountFormData = {
-        name,
-        email,
-        password,
-        confirmPassword,
+      const finalData: CreateAccountFormData = {
+        name: name,
+        email: email,
+        password: password,
+        confirmPassword: confirmPassword,
         gender: 'prefer_not_to_say',
         age: '25',
         height: '170',
         weight: '65',
         fitnessGoal: 'stay_fit',
         activityLevel: 'moderately_active',
-        pdpaAccepted: isConsentGiven,
+        pdpaAccepted: true,
       };
+      const result = createAccountController.createAccount(finalData);
 
-      const result = createAccountController.createAccount(formData);
-      if (!result.ok) {
+      if (result.ok === false) {
         setErrors(result.errors);
         return;
       }
 
-      setErrors({});
+      // Sign up succeeded -> go to Home tabs with the new User
       navigation.replace('Home', { user: result.user });
     } finally {
       setSubmitting(false);
     }
-  };
+  }
 
   return (
     <SafeAreaView style={styles.root}>
@@ -170,6 +207,7 @@ export default function SignUpScreen({ navigation }: Props) {
         </ScrollView>
       </KeyboardAvoidingView>
 
+      {/* PDPA Consent popup shown after SignUp fields are valid */}
       <PDPAConsentModal
         visible={showPdpaModal}
         onAccept={() => {
@@ -177,7 +215,15 @@ export default function SignUpScreen({ navigation }: Props) {
           setPdpaAccepted(true);
           handleSubmit(true);
         }}
-        onDecline={() => setShowPdpaModal(false)}
+        onDecline={() => {
+          // Declining PDPA cancels registration and goes back to WelcomeScreen
+          setShowPdpaModal(false);
+          setPdpaAccepted(false);
+          navigation.reset({
+            index: 0,
+            routes: [{ name: 'Welcome' }],
+          });
+        }}
       />
     </SafeAreaView>
   );

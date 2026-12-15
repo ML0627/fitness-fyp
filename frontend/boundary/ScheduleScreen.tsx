@@ -1,3 +1,5 @@
+// Boundary Screen: Schedule tab (placeholder for Workout Plans #24 & Reminders #26)
+// Opened from: MainTabNavigator ("Schedule" tab)
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme/colors';

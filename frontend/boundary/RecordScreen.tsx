@@ -1,3 +1,6 @@
+// Boundary Screen for Use Case #23: Record Workout (Live timer & manual log)
+// Opened from: MainTabNavigator ("Record" tab) or HomeScreen recommended workout
+// Controller used: RecordController.ts
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -43,47 +46,63 @@ export default function RecordScreen() {
     };
   }, [isTimerRunning]);
 
-  const formatTimer = (totalSec: number) => {
+  // Turn total seconds into MM:SS or HH:MM:SS text
+  function formatTimer(totalSec: number) {
     const hours = Math.floor(totalSec / 3600);
     const minutes = Math.floor((totalSec % 3600) / 60);
     const seconds = totalSec % 60;
-    const pad = (n: number) => n.toString().padStart(2, '0');
-    return hours > 0
-      ? `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
-      : `${pad(minutes)}:${pad(seconds)}`;
-  };
+
+    function addZero(num: number) {
+      return String(num).padStart(2, '0');
+    }
+
+    if (hours > 0) {
+      return addZero(hours) + ':' + addZero(minutes) + ':' + addZero(seconds);
+    }
+    return addZero(minutes) + ':' + addZero(seconds);
+  }
 
   const liveCalories = Math.round((selectedType.defaultCaloriesPerHour / 3600) * timerSeconds);
 
-  const handleStartPause = () => {
-    setIsTimerRunning((prev) => !prev);
-  };
+  function handleStartPause() {
+    if (isTimerRunning) {
+      setIsTimerRunning(false);
+    } else {
+      setIsTimerRunning(true);
+    }
+  }
 
-  const handleResetTimer = () => {
+  function handleResetTimer() {
     setIsTimerRunning(false);
     setTimerSeconds(0);
-  };
+  }
 
-  const handleFinishLiveWorkout = () => {
+  // Save the live timed workout via RecordController.saveRecord()
+  function handleFinishLiveWorkout() {
     if (timerSeconds < 10) {
       Alert.alert('Session Too Short', 'Workouts under 10 seconds cannot be logged.');
       return;
     }
+
     const mins = Math.max(1, Math.round(timerSeconds / 60));
     const result = recordController.saveRecord({
       type: selectedType.name,
       durationMinutes: mins,
       caloriesBurned: liveCalories,
-      notes: `Live tracked session with ${selectedType.name}`,
+      notes: 'Live tracked session with ' + selectedType.name,
     });
 
     if (result.ok) {
-      Alert.alert('Workout Saved! 🏆', `${result.message}\nBurned approx ${liveCalories} kcal in ${mins} mins.`);
+      Alert.alert(
+        'Workout Saved! 🏆',
+        result.message + '\nBurned approx ' + liveCalories + ' kcal in ' + mins + ' mins.',
+      );
       handleResetTimer();
     }
-  };
+  }
 
-  const handleManualSave = () => {
+  // Save a manually typed workout via RecordController.calculateCalories() + saveRecord()
+  function handleManualSave() {
     const durationNum = parseInt(manualDuration, 10);
     if (isNaN(durationNum) || durationNum <= 0 || durationNum > 1440) {
       Alert.alert(
@@ -104,11 +123,11 @@ export default function RecordScreen() {
     if (result.ok) {
       Alert.alert(
         'Activity Logged! 🌟',
-        `Successfully logged ${durationNum} mins of ${selectedType.name} (~${cals} kcal).`,
+        'Successfully logged ' + durationNum + ' mins of ' + selectedType.name + ' (~' + cals + ' kcal).',
       );
       setManualNotes('');
     }
-  };
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>

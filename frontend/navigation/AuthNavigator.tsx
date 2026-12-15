@@ -11,7 +11,6 @@ import SignUpScreen from '../boundary/SignUpScreen';
 import WelcomeScreen from '../boundary/WelcomeScreen';
 import MainTabNavigator from './MainTabNavigator';
 import { AuthStackParamList } from './types';
-import {AdminStackParamList} from './types';
 import AdminNavigator from './AdminNavigator';
 
 

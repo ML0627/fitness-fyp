@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 // Shared HTTP client for the Flask backend.
 
 // Set EXPO_PUBLIC_API_URL in your .env file (see .env.example). Defaults:
@@ -10,8 +12,6 @@ const BASE_URL =
   (Platform.OS === 'android'
     ? 'http://10.0.2.2:5000/api'
     : 'http://localhost:5000/api');
-
-import { Platform } from 'react-native';
 
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 

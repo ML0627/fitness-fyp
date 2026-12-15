@@ -1,3 +1,6 @@
+// Boundary Screen for Use Case #38: View Member Profile (and opens Use Case #39 Chat Modal)
+// Opened from: ClubMembersScreen.tsx (tapping a member row)
+// Links to: sharedClubController (ClubController.ts), components/MemberChatModal.tsx
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useState } from 'react';
@@ -16,17 +19,22 @@ import MemberChatModal from './components/MemberChatModal';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'MemberProfile'>;
 
-export default function MemberProfileScreen({ navigation, route }: Props) {
-  const { clubId, clubName, member: initialMember } = route.params;
+export default function MemberProfileScreen(props: Props) {
+  const navigation = props.navigation;
+  const clubId = props.route.params.clubId;
+  const clubName = props.route.params.clubName;
+  const initialMember = props.route.params.member;
+
   const [member, setMember] = useState<ClubMember>(initialMember);
   const [showChat, setShowChat] = useState(false);
 
-  const handleToggleFollow = () => {
+  // Follow or unfollow this member via ClubController.ts
+  function handleToggleFollow() {
     const updated = sharedClubController.toggleFollowMember(clubId, member.id);
     if (updated) {
       setMember(updated);
     }
-  };
+  }
 
   return (
     <SafeAreaView style={styles.root}>
