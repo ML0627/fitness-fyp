@@ -72,16 +72,21 @@ export default function ClubScreen({ navigation }: ClubScreenProps) {
   const [newClubDescription, setNewClubDescription] = useState('');
 
   const handleCreateClub = () => {
-    if (!newClubName.trim()) {
+    const trimmedName = newClubName.trim();
+    if (!trimmedName) {
       Alert.alert('Missing Name', 'Please enter a club name.');
       return;
     }
+    if (trimmedName.length < 3) {
+      Alert.alert('Invalid Name', 'Club name must be at least 3 characters.');
+      return;
+    }
     const created = sharedClubController.createClub(
-      newClubName,
+      trimmedName,
       newClubCategory,
       newClubLocation,
       '',
-      newClubDescription,
+      newClubDescription.trim(),
     );
     setClubs(sharedClubController.getClubs());
     setNewClubName('');
@@ -185,14 +190,26 @@ export default function ClubScreen({ navigation }: ClubScreenProps) {
     const opponent = clubs.find((c) => c.id === selectedOpponentId);
     if (!myClub || !opponent) return;
 
+    const trimmedTitle = challengeTitle.trim();
+    if (!trimmedTitle || trimmedTitle.length < 3) {
+      Alert.alert('Invalid Title', 'Please enter a challenge title (at least 3 characters).');
+      return;
+    }
+
+    const trimmedTarget = challengeTarget.trim();
+    if (!trimmedTarget) {
+      Alert.alert('Missing Target', 'Please enter a challenge target.');
+      return;
+    }
+
     const created = sharedClubController.createClubChallenge(
       myClub.name,
       opponent.name,
       myClub.membersCount,
       opponent.membersCount,
-      challengeTitle,
+      trimmedTitle,
       selectedMetric,
-      challengeTarget,
+      trimmedTarget,
     );
     setClubChallenges(sharedClubController.getClubChallenges());
     setShowChallengeModal(false);

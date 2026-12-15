@@ -49,27 +49,47 @@ export default function ProfileScreen({ navigation, route }: ProfileScreenProps)
   };
 
   const handleSaveProfile = () => {
-    const h = Number(draftHeight) || 0;
-    const w = Number(draftWeight) || 0;
-    const bmiNum = h > 0 && w > 0 ? w / Math.pow(h / 100, 2) : 0;
-    const bmi = bmiNum > 0 ? bmiNum.toFixed(1) : profile.bmi;
+    const trimmedName = draftName.trim();
+    if (!trimmedName || trimmedName.length < 2) {
+      Alert.alert('Invalid Name', 'Name must be at least 2 characters.');
+      return;
+    }
+
+    const ageNum = Number(draftAge);
+    if (!draftAge.trim() || isNaN(ageNum) || ageNum < 13 || ageNum > 100) {
+      Alert.alert('Invalid Age', 'Enter a valid age between 13 and 100.');
+      return;
+    }
+
+    const h = Number(draftHeight);
+    if (!draftHeight.trim() || isNaN(h) || h < 80 || h > 260) {
+      Alert.alert('Invalid Height', 'Height must be between 80cm and 260cm.');
+      return;
+    }
+
+    const w = Number(draftWeight);
+    if (!draftWeight.trim() || isNaN(w) || w < 25 || w > 350) {
+      Alert.alert('Invalid Weight', 'Weight must be between 25kg and 350kg.');
+      return;
+    }
+
+    const bmiNum = w / Math.pow(h / 100, 2);
+    const bmi = bmiNum.toFixed(1);
     const bmiCategory =
-      bmiNum === 0
-        ? profile.bmiCategory
-        : bmiNum < 18.5
-          ? 'Underweight'
-          : bmiNum < 25
-            ? 'Normal'
-            : bmiNum < 30
-              ? 'Overweight'
-              : 'Obese';
+      bmiNum < 18.5
+        ? 'Underweight'
+        : bmiNum < 25
+          ? 'Normal'
+          : bmiNum < 30
+            ? 'Overweight'
+            : 'Obese';
 
     setProfile({
       ...profile,
-      name: draftName.trim() || profile.name,
-      height: draftHeight ? `${draftHeight} cm` : profile.height,
-      weight: draftWeight ? `${draftWeight} kg` : profile.weight,
-      age: draftAge ? Number(draftAge) : profile.age,
+      name: trimmedName,
+      height: `${h} cm`,
+      weight: `${w} kg`,
+      age: `${ageNum} yrs`,
       fitnessGoal: draftGoal.trim() || profile.fitnessGoal,
       activityLevel: draftActivity.trim() || profile.activityLevel,
       bmi,

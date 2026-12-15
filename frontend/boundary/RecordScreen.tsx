@@ -85,8 +85,11 @@ export default function RecordScreen() {
 
   const handleManualSave = () => {
     const durationNum = parseInt(manualDuration, 10);
-    if (isNaN(durationNum) || durationNum <= 0) {
-      Alert.alert('Invalid Duration', 'Please enter a valid workout duration in minutes.');
+    if (isNaN(durationNum) || durationNum <= 0 || durationNum > 1440) {
+      Alert.alert(
+        'Invalid Duration',
+        'Please enter a valid workout duration between 1 and 1440 minutes.',
+      );
       return;
     }
 

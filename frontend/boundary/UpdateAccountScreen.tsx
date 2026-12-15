@@ -10,7 +10,10 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { UpdateAccountController } from '../control/UpdateAccountController';
+import {
+  UpdateAccountController,
+  UpdateAccountErrors,
+} from '../control/UpdateAccountController';
 import { User } from '../entity/User';
 import { colors } from '../theme/colors';
 
@@ -30,17 +33,37 @@ export default function UpdateAccountScreen({ navigation, route }: UpdateAccount
 
   const [username, setUsername] = useState(user?.name ?? '');
   const [email, setEmail] = useState(user?.email ?? '');
-  const [password, setPassword] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [weight, setWeight] = useState(user?.weight ? String(user.weight) : '');
   const [height, setHeight] = useState(user?.height ? String(user.height) : '');
+  const [errors, setErrors] = useState<UpdateAccountErrors>({});
   const [saving, setSaving] = useState(false);
 
+  const clearError = (field: keyof UpdateAccountErrors) => {
+    if (errors[field]) {
+      setErrors((prev) => ({ ...prev, [field]: undefined }));
+    }
+  };
+
   const submitUpdateAccount = async () => {
-    if (!username.trim() || !email.trim()) {
-      Alert.alert('Validation', 'Username and email are required.');
+    const validationErrors = updateAccountController.validate({
+      username,
+      email,
+      currentPassword,
+      newPassword,
+      confirmPassword,
+      weight,
+      height,
+    });
+
+    if (Object.keys(validationErrors).length > 0) {
+      setErrors(validationErrors);
       return;
     }
 
+    setErrors({});
     setSaving(true);
     try {
       const accountId = user?.id ?? '';
@@ -53,9 +76,14 @@ export default function UpdateAccountScreen({ navigation, route }: UpdateAccount
         Number(height) || 0,
         Number(weight) || 0,
         '',
+        currentPassword || undefined,
+        newPassword || undefined,
       );
 
       if (ok) {
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
         Alert.alert('Success', 'Account updated successfully.', [
           { text: 'OK', onPress: () => navigation?.goBack?.() },
         ]);
@@ -86,48 +114,102 @@ export default function UpdateAccountScreen({ navigation, route }: UpdateAccount
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Text style={styles.label}>Username</Text>
         <TextInput
-          style={styles.input}
+          style={[styles.input, errors.username && styles.inputError]}
           value={username}
-          onChangeText={setUsername}
+          onChangeText={(text) => {
+            setUsername(text);
+            clearError('username');
+          }}
           placeholder="Enter username"
         />
+        {errors.username ? <Text style={styles.errorText}>{errors.username}</Text> : null}
 
         <Text style={styles.label}>Email</Text>
         <TextInput
-          style={styles.input}
+          style={[styles.input, errors.email && styles.inputError]}
           value={email}
-          onChangeText={setEmail}
+          onChangeText={(text) => {
+            setEmail(text);
+            clearError('email');
+          }}
           placeholder="Enter email"
           keyboardType="email-address"
           autoCapitalize="none"
         />
+        {errors.email ? <Text style={styles.errorText}>{errors.email}</Text> : null}
+
+        <Text style={styles.sectionDivider}>Change Password (Optional)</Text>
+
+        <Text style={styles.label}>Current Password</Text>
+        <TextInput
+          style={[styles.input, errors.currentPassword && styles.inputError]}
+          value={currentPassword}
+          onChangeText={(text) => {
+            setCurrentPassword(text);
+            clearError('currentPassword');
+          }}
+          placeholder="Enter current password"
+          secureTextEntry
+        />
+        {errors.currentPassword ? (
+          <Text style={styles.errorText}>{errors.currentPassword}</Text>
+        ) : null}
 
         <Text style={styles.label}>New Password</Text>
         <TextInput
-          style={styles.input}
-          value={password}
-          onChangeText={setPassword}
-          placeholder="Enter new password"
+          style={[styles.input, errors.newPassword && styles.inputError]}
+          value={newPassword}
+          onChangeText={(text) => {
+            setNewPassword(text);
+            clearError('newPassword');
+          }}
+          placeholder="Min 8 chars, letters & numbers"
           secureTextEntry
         />
+        {errors.newPassword ? <Text style={styles.errorText}>{errors.newPassword}</Text> : null}
+
+        <Text style={styles.label}>Confirm New Password</Text>
+        <TextInput
+          style={[styles.input, errors.confirmPassword && styles.inputError]}
+          value={confirmPassword}
+          onChangeText={(text) => {
+            setConfirmPassword(text);
+            clearError('confirmPassword');
+          }}
+          placeholder="Re-enter new password"
+          secureTextEntry
+        />
+        {errors.confirmPassword ? (
+          <Text style={styles.errorText}>{errors.confirmPassword}</Text>
+        ) : null}
+
+        <Text style={styles.sectionDivider}>Physical Metrics</Text>
 
         <Text style={styles.label}>Weight (kg)</Text>
         <TextInput
-          style={styles.input}
+          style={[styles.input, errors.weight && styles.inputError]}
           value={weight}
-          onChangeText={setWeight}
-          placeholder="e.g. 70"
+          onChangeText={(text) => {
+            setWeight(text);
+            clearError('weight');
+          }}
+          placeholder="e.g. 70 (25 - 350)"
           keyboardType="numeric"
         />
+        {errors.weight ? <Text style={styles.errorText}>{errors.weight}</Text> : null}
 
         <Text style={styles.label}>Height (cm)</Text>
         <TextInput
-          style={styles.input}
+          style={[styles.input, errors.height && styles.inputError]}
           value={height}
-          onChangeText={setHeight}
-          placeholder="e.g. 175"
+          onChangeText={(text) => {
+            setHeight(text);
+            clearError('height');
+          }}
+          placeholder="e.g. 175 (80 - 260)"
           keyboardType="numeric"
         />
+        {errors.height ? <Text style={styles.errorText}>{errors.height}</Text> : null}
 
         <Pressable
           style={[styles.saveBtn, saving && styles.saveBtnDisabled]}
@@ -181,6 +263,24 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     fontSize: 15,
     color: colors.text,
+  },
+  inputError: {
+    borderColor: '#DC2626',
+  },
+  errorText: {
+    color: '#DC2626',
+    fontSize: 12,
+    marginTop: 4,
+  },
+  sectionDivider: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.text,
+    marginTop: 22,
+    marginBottom: 4,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#F3F4F6',
   },
   saveBtn: {
     marginTop: 24,
