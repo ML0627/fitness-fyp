@@ -2,6 +2,7 @@
 // Called by: SignUpScreen.tsx
 // Entity used: User.ts
 import { ActivityLevel, FitnessGoal, Gender, User } from '../entity/User';
+import { authErrorMessage, registerWithEmail } from '../../services/authServices';
 
 export type CreateAccountFormData = {
   name: string;
@@ -137,5 +138,40 @@ export class CreateAccountController {
 
     return { ok: true, user: user };
   }
-}
 
+  // Validate the form (createAccount), then create the Firebase Auth account
+  // and save the profile to Firestore (users/{uid}). Returns the User with the real Firebase uid.
+  async register(data: CreateAccountFormData): Promise<CreateAccountResult> {
+    const check = this.createAccount(data);
+    if (check.ok === false) {
+      return check;
+    }
+
+    try {
+      const fbUser = await registerWithEmail(data.email, data.password, {
+        name: check.user.name,
+        gender: data.gender,
+        age: Number(data.age),
+        height: Number(data.height),
+        weight: Number(data.weight),
+        fitnessGoal: data.fitnessGoal,
+        activityLevel: data.activityLevel,
+        pdpaAcceptedAt: check.user.pdpaAcceptedAt,
+      });
+
+      check.user.id = fbUser.uid;
+      return { ok: true, user: check.user };
+    } catch (err: unknown) {
+      const message = authErrorMessage(err);
+      const code = (err as { code?: string })?.code;
+
+      if (code === 'auth/email-already-in-use' || code === 'auth/invalid-email') {
+        return { ok: false, errors: { email: message } };
+      }
+      if (code === 'auth/weak-password') {
+        return { ok: false, errors: { password: message } };
+      }
+      return { ok: false, errors: { general: message } };
+    }
+  }
+}

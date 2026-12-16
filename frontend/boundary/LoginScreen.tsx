@@ -17,7 +17,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AdminLoginController } from '../control/AdminLoginController';
+import { authErrorMessage, resetPassword } from '../../services/authServices';
 import { LoginController, LoginErrors } from '../control/LoginController';
 import { AuthStackParamList } from '../navigation/types';
 import { colors } from '../theme/colors';
@@ -27,7 +27,6 @@ import PrimaryButton from './components/PrimaryButton';
 type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
 const loginController = new LoginController();
-const adminLoginController = new AdminLoginController();
 
 export default function LoginScreen(props: Props) {
   const navigation = props.navigation;
@@ -38,25 +37,12 @@ export default function LoginScreen(props: Props) {
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
 
-  // Login button handler (calls LoginController.login)
+  // Login button handler (calls LoginController.login -> Firebase Auth)
   async function handleSubmit() {
     setSubmitting(true);
 
     try {
-      const admin = await adminLoginController.loginAdmin(email, password);
-
-      if (admin.ok) {
-        setErrors({});
-        navigation.replace('AdminDashBoard', { account: admin.account });
-        return;
-      }
-
-      if (admin.reason === 'suspended') {
-        setErrors({ general: 'This account has been suspended.' });
-        return;
-      }
-
-      const result = loginController.login(email, password);
+      const result = await loginController.login(email, password);
 
       if (result.ok === false) {
         setErrors(result.errors);
@@ -64,7 +50,13 @@ export default function LoginScreen(props: Props) {
       }
 
       setErrors({});
-      navigation.replace('Home', { user: result.user });
+
+      // Admin accounts go to the admin dashboard, everyone else to Home
+      if (result.isAdmin) {
+        navigation.replace('AdminDashBoard');
+      } else {
+        navigation.replace('Home', { user: result.user });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -86,13 +78,30 @@ export default function LoginScreen(props: Props) {
     }
   }
 
-  // Forgot Password link handler
-  function handleForgotPassword() {
-    if (email !== '') {
-      Alert.alert('Reset Password', 'A password recovery link has been sent to ' + email + '.');
-    } else {
+  // Forgot Password link handler (sends a real Firebase reset email)
+  async function handleForgotPassword() {
+    const trimmedEmail = email.trim();
+
+    if (trimmedEmail === '') {
       Alert.alert('Reset Password', 'Please enter your email above to receive a password reset link.');
+      return;
     }
+
+    try {
+      await resetPassword(trimmedEmail);
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code;
+      if (code === 'auth/invalid-email' || code === 'auth/network-request-failed') {
+        Alert.alert('Reset Password', authErrorMessage(err));
+        return;
+      }
+      // Any other error: stay silent so we don't reveal whether the email has an account
+    }
+
+    Alert.alert(
+      'Reset Password',
+      'If an account exists for ' + trimmedEmail + ', a password reset link has been sent.',
+    );
   }
 
   return (
@@ -155,8 +164,8 @@ export default function LoginScreen(props: Props) {
               value={email}
               onChangeText={(value) => {
                 setEmail(value);
-                if (errors.email) {
-                  setErrors((current) => ({ ...current, email: undefined }));
+                if (errors.email || errors.general) {
+                  setErrors((current) => ({ ...current, email: undefined, general: undefined }));
                 }
               }}
               error={errors.email}
@@ -172,8 +181,8 @@ export default function LoginScreen(props: Props) {
               value={password}
               onChangeText={(value) => {
                 setPassword(value);
-                if (errors.password) {
-                  setErrors((current) => ({ ...current, password: undefined }));
+                if (errors.password || errors.general) {
+                  setErrors((current) => ({ ...current, password: undefined, general: undefined }));
                 }
               }}
               error={errors.password}
@@ -188,6 +197,13 @@ export default function LoginScreen(props: Props) {
               <Text style={styles.forgotText}>Forgot password?</Text>
             </Pressable>
           </View>
+
+          {/* General error (wrong password, suspended account, network...) */}
+          {errors.general ? (
+            <View style={styles.generalErrorBox}>
+              <Text style={styles.generalErrorText}>{errors.general}</Text>
+            </View>
+          ) : null}
 
           {/* Submit Button */}
           <PrimaryButton
@@ -309,6 +325,17 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.primary,
     fontWeight: '600',
+  },
+  generalErrorBox: {
+    backgroundColor: colors.dangerSoft,
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  generalErrorText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.danger,
   },
   submit: {
     marginTop: 6,

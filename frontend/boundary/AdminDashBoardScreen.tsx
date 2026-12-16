@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { logout } from '../../services/authServices';
 import { Account } from '../entity/Account';
 
 interface AdminDashboardScreenProps {
@@ -35,7 +36,14 @@ export default function AdminDashboardScreen({
         {
           text: 'Log Out',
           style: 'destructive',
-          onPress: () => {
+          onPress: async () => {
+            try {
+              await logout();
+            } catch {
+              Alert.alert('Log Out Failed', 'Please try again.');
+              return;
+            }
+
             if (navigation?.reset) {
               navigation.reset({
                 index: 0,
@@ -60,7 +68,7 @@ export default function AdminDashboardScreen({
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="light-content" backgroundColor="#1E3A8A" />
+      <StatusBar barStyle="light-content" />
 
       {/* Royal Blue Top Header */}
       <View style={styles.header}>

@@ -46,8 +46,10 @@ export default function SignUpScreen(props: Props) {
 
   // Step 1: Validate username, email, password, confirmPassword via CreateAccountController
   // Step 2: If valid and PDPA not accepted yet, open PDPAConsentModal
-  // Step 3: After user accepts PDPA, create User and navigate to Home
-  function handleSubmit(acceptedFromModal?: boolean) {
+  // Step 3: After user accepts PDPA, create the Firebase account + profile and navigate to Home
+  async function handleSubmit(acceptedFromModal?: boolean) {
+    if (submitting) return;
+
     let hasAcceptedPdpa = pdpaAccepted;
     if (acceptedFromModal === true) {
       hasAcceptedPdpa = true;
@@ -84,20 +86,8 @@ export default function SignUpScreen(props: Props) {
 
     setSubmitting(true);
     try {
-      const finalData: CreateAccountFormData = {
-        name: name,
-        email: email,
-        password: password,
-        confirmPassword: confirmPassword,
-        gender: 'prefer_not_to_say',
-        age: '25',
-        height: '170',
-        weight: '65',
-        fitnessGoal: 'stay_fit',
-        activityLevel: 'moderately_active',
-        pdpaAccepted: true,
-      };
-      const result = createAccountController.createAccount(finalData);
+      // Validates again, then creates the Firebase Auth user and saves users/{uid} in Firestore
+      const result = await createAccountController.register(formData);
 
       if (result.ok === false) {
         setErrors(result.errors);
@@ -192,8 +182,15 @@ export default function SignUpScreen(props: Props) {
             By continuing, you agree to ClubFit's Terms of Service and Privacy Policy.
           </Text>
 
+          {/* General error (network problem, unexpected Firebase error...) */}
+          {errors.general ? (
+            <View style={styles.generalErrorBox}>
+              <Text style={styles.generalErrorText}>{errors.general}</Text>
+            </View>
+          ) : null}
+
           <PrimaryButton
-            label="Continue"
+            label={submitting ? 'Creating account...' : 'Continue'}
             onPress={() => handleSubmit()}
             disabled={submitting}
           />
@@ -272,6 +269,18 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: colors.textMuted,
     marginBottom: 16,
+  },
+  generalErrorBox: {
+    backgroundColor: colors.dangerSoft,
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    marginBottom: 16,
+  },
+  generalErrorText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.danger,
   },
   loginRow: {
     flexDirection: 'row',

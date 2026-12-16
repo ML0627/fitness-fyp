@@ -1,5 +1,3 @@
-import { Button, Alert } from 'react-native'; // Add Button and Alert to your existing react-native import
-import { logWorkout } from '../../services/api'; // Adjust '../' if your file is deeper in folders
 // Boundary Screen: Landing / Welcome screen
 // Navigates to: SignUpScreen.tsx, LoginScreen.tsx, or Home (Guest mode)
 import { Ionicons } from '@expo/vector-icons';
@@ -20,15 +18,6 @@ import { colors } from '../theme/colors';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Welcome'>;
 
-export default function WelcomeScreen({ navigation }: Props) {
-  const handleTestBackend = async () => {
-  try {
-    const result = await logWorkout('athlete_01', 320, 145);
-    Alert.alert('Success', `Saved workout ID: ${result.id}`);
-  } catch (error) {
-    Alert.alert('Connection Failed', String(error));
-  }
-};
 const QUICK_TOOLS: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
@@ -145,7 +134,6 @@ export default function WelcomeScreen(props: Props) {
             onPress={() => handleAction('Login')}
             style={styles.ctaBtn}
           />
-          <Button title="Test Backend" onPress={handleTestBackend} />
         </View>
 
         <View style={styles.footerBottomRow}>

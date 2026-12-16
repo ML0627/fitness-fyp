@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { logout } from '../../services/authServices';
 import { HomeController } from '../control/HomeController';
 import { User } from '../entity/User';
 import { colors } from '../theme/colors';
@@ -72,7 +73,14 @@ export default function HomeScreen(props: HomeScreenProps) {
         {
           text: 'Log Out',
           style: 'destructive',
-          onPress: () => {
+          onPress: async () => {
+            try {
+              await logout();
+            } catch {
+              Alert.alert('Log Out Failed', 'Please try again.');
+              return;
+            }
+
             if (navigation?.reset) {
               navigation.reset({
                 index: 0,

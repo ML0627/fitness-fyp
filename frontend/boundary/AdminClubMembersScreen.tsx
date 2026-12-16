@@ -186,7 +186,7 @@ export default function AdminClubMembersScreen({
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="light-content" backgroundColor="#1E3A8A" />
+      <StatusBar barStyle="light-content" />
 
       {/* Royal Blue Top Header */}
       <View style={styles.header}>

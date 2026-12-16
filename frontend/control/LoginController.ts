@@ -1,6 +1,7 @@
 // Controller for Use Case #20: Log In (Registered User)
 // Called by: LoginScreen.tsx
 // Entity used: User.ts
+import { authErrorMessage, loadSession, loginWithEmail, logout } from '../../services/authServices';
 import { User } from '../entity/User';
 
 export type LoginErrors = {
@@ -10,12 +11,13 @@ export type LoginErrors = {
 };
 
 export type LoginResult =
-  | { ok: true; user: User }
+  | { ok: true; user: User; isAdmin: boolean }
   | { ok: false; errors: LoginErrors };
 
 export class LoginController {
-  // Check email + password and return a User object if valid
-  login(email: string, password: string): LoginResult {
+  // Validate email + password, sign in with Firebase Auth, then load the
+  // user's profile from Firestore and return it as a User object
+  async login(email: string, password: string): Promise<LoginResult> {
     const errors: LoginErrors = {};
     const trimmedEmail = email.trim();
 
@@ -35,25 +37,34 @@ export class LoginController {
       return { ok: false, errors: errors };
     }
 
-    const emailFront = trimmedEmail.split('@')[0];
-    const displayName = emailFront.charAt(0).toUpperCase() + emailFront.slice(1);
+    try {
+      const fbUser = await loginWithEmail(trimmedEmail, password);
+      const session = await loadSession(fbUser);
 
-    const user = new User({
-      email: trimmedEmail,
-      name: displayName,
-      authProvider: 'email',
-      pdpaAccepted: true,
-      fitnessGoal: 'stay_fit',
-      activityLevel: 'moderately_active',
-      height: 175,
-      weight: 70,
-    });
+      if (!session.ok) {
+        await logout();
+        return {
+          ok: false,
+          errors: {
+            general:
+              session.reason === 'suspended'
+                ? 'This account has been suspended.'
+                : 'No profile found for this account.',
+          },
+        };
+      }
 
-    console.log('Login successful', { email: user.email, provider: user.authProvider });
-    return { ok: true, user: user };
+      console.log('Login successful', {
+        email: session.user.email,
+        provider: session.user.authProvider,
+      });
+      return { ok: true, user: session.user, isAdmin: session.isAdmin };
+    } catch (err: unknown) {
+      return { ok: false, errors: { general: authErrorMessage(err) } };
+    }
   }
 
-  // Sign in with Google (simulated for frontend demo)
+  // Sign in with Google (still simulated for frontend demo)
   async loginWithGoogle(): Promise<LoginResult> {
     try {
       const simulatedGoogleUser = new User({
@@ -73,7 +84,7 @@ export class LoginController {
         provider: simulatedGoogleUser.authProvider,
       });
 
-      return { ok: true, user: simulatedGoogleUser };
+      return { ok: true, user: simulatedGoogleUser, isAdmin: false };
     } catch (err: unknown) {
       let message = 'Google Sign-In failed.';
       if (err instanceof Error) {
@@ -86,4 +97,3 @@ export class LoginController {
     }
   }
 }
-
