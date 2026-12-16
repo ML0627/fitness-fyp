@@ -43,19 +43,18 @@ export default function LoginScreen(props: Props) {
     setSubmitting(true);
 
     try {
-      // TODO: re-enable when Flask backend is running (Admin login check)
-      // const admin = await adminLoginController.loginAdmin(email, password);
-      //
-      // if (admin.ok) {
-      //   setErrors({});
-      //   navigation.replace('AdminDashBoard', { account: admin.account });
-      //   return;
-      // }
-      //
-      // if (admin.reason === 'suspended') {
-      //   setErrors({ general: 'This account has been suspended.' });
-      //   return;
-      // }
+      const admin = await adminLoginController.loginAdmin(email, password);
+
+      if (admin.ok) {
+        setErrors({});
+        navigation.replace('AdminDashBoard', { account: admin.account });
+        return;
+      }
+
+      if (admin.reason === 'suspended') {
+        setErrors({ general: 'This account has been suspended.' });
+        return;
+      }
 
       const result = loginController.login(email, password);
 
