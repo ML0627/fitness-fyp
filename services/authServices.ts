@@ -1,14 +1,20 @@
+// All Firebase Auth + Firestore calls for sign up, log in, log out and account updates.
+// Controllers call this file, so screens never talk to Firebase directly.
 import {
+  EmailAuthProvider,
   User as FirebaseUser,
   createUserWithEmailAndPassword,
   deleteUser,
+  reauthenticateWithCredential,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
+  updatePassword,
   updateProfile,
+  verifyBeforeUpdateEmail,
 } from 'firebase/auth';
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { User } from '../frontend/entity/User';
 import { auth, db } from './firebaseConfig';
 
@@ -24,6 +30,8 @@ export function authErrorMessage(err: unknown): string {
       return 'Enter a valid email address.';
     case 'auth/weak-password':
       return 'Password is too weak.';
+    case 'auth/requires-recent-login':
+      return 'Please log in again to do this.';
     case 'auth/too-many-requests':
       return 'Too many attempts. Try again later.';
     case 'auth/network-request-failed':
@@ -32,6 +40,8 @@ export function authErrorMessage(err: unknown): string {
       return 'Something went wrong. Please try again.';
   }
 }
+
+// ---------- Create account ----------
 
 export async function registerWithEmail(
   email: string,
@@ -56,6 +66,8 @@ export async function registerWithEmail(
   return cred.user;
 }
 
+// ---------- Log in / out ----------
+
 export async function loginWithEmail(email: string, password: string) {
   const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
   return cred.user;
@@ -68,11 +80,17 @@ export type SessionResult =
   | { ok: true; user: User; isAdmin: boolean }
   | { ok: false; reason: 'no_profile' | 'suspended' };
 
+// Load the signed-in user's profile document from Firestore (users/{uid})
 export async function loadSession(fbUser: FirebaseUser): Promise<SessionResult> {
   const snap = await getDoc(doc(db, 'users', fbUser.uid));
   if (!snap.exists()) return { ok: false, reason: 'no_profile' };
   const d = snap.data();
   if (d.isSuspended) return { ok: false, reason: 'suspended' };
+
+  // After a verified email change, Auth has the new email but the profile doc is stale
+  if (fbUser.email && d.email !== fbUser.email) {
+    updateDoc(doc(db, 'users', fbUser.uid), { email: fbUser.email }).catch(() => {});
+  }
 
   const user = new User({
     id: fbUser.uid,
@@ -89,4 +107,63 @@ export async function loadSession(fbUser: FirebaseUser): Promise<SessionResult> 
     authProvider: 'email',
   });
   return { ok: true, user, isAdmin: d.role === 'admin' };
+}
+
+// ---------- Update account (signed-in user edits their own details) ----------
+
+export type MyAccountUpdate = {
+  name: string;
+  email: string;
+  height?: number;
+  weight?: number;
+  currentPassword?: string;
+  newPassword?: string;
+};
+
+export async function updateMyAccount(update: MyAccountUpdate): Promise<{ emailVerificationSent: boolean }> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.email) {
+    throw Object.assign(new Error('Not signed in'), { code: 'app/not-signed-in' });
+  }
+
+  const newEmail = update.email.trim();
+  const emailChanged = newEmail.toLowerCase() !== fbUser.email.toLowerCase();
+  const passwordChanged = Boolean(update.newPassword);
+
+  // Changing the email or password is sensitive, so confirm the current password first.
+  // These run before any Firestore write, so a wrong password changes nothing.
+  if (emailChanged || passwordChanged) {
+    if (!update.currentPassword) {
+      throw Object.assign(new Error('Current password required'), {
+        code: 'app/current-password-required',
+      });
+    }
+    await reauthenticateWithCredential(
+      fbUser,
+      EmailAuthProvider.credential(fbUser.email, update.currentPassword),
+    );
+  }
+
+  if (passwordChanged) {
+    await updatePassword(fbUser, update.newPassword as string);
+  }
+
+  // The email only switches after the user clicks the link sent to the new address
+  let emailVerificationSent = false;
+  if (emailChanged) {
+    await verifyBeforeUpdateEmail(fbUser, newEmail);
+    emailVerificationSent = true;
+  }
+
+  if (update.name !== fbUser.displayName) {
+    await updateProfile(fbUser, { displayName: update.name });
+  }
+
+  // Profile document: only fields a member may change (the Firestore rules block role / isSuspended)
+  const changes: Record<string, unknown> = { name: update.name, updatedAt: serverTimestamp() };
+  if (update.height !== undefined) changes.height = update.height;
+  if (update.weight !== undefined) changes.weight = update.weight;
+  await updateDoc(doc(db, 'users', fbUser.uid), changes);
+
+  return { emailVerificationSent };
 }

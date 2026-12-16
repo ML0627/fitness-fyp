@@ -86,111 +86,54 @@ export default function UpdateAccountScreen(props: UpdateAccountScreenProps) {
     }
   }
 
-  // Step 1: Validate inputs with UpdateAccountController.validate()
-  // Step 2: Send updated details to UpdateAccountController.updateAccount() -> Account.updateAccount()
+  // Step 1: Validate inputs (done inside UpdateAccountController.updateMyAccount)
+  // Step 2: Update Firebase Auth + the Firestore profile
   // Step 3: Go back to ProfileScreen with the updated User data
-  async function submitUpdateAccount() {
-    const validationErrors = updateAccountController.validate({
-      username: username,
-      email: email,
-      currentPassword: currentPassword,
-      newPassword: newPassword,
-      confirmPassword: confirmPassword,
-      weight: weight,
-      height: height,
-    });
+  function goBackToProfile(updatedUser: User) {
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    if (navigation?.navigate) {
+      navigation.navigate('Profile', { user: updatedUser });
+    } else {
+      navigation?.goBack?.();
+    }
+  }
 
-    if (Object.keys(validationErrors).length > 0) {
-      setErrors(validationErrors);
+  async function submitUpdateAccount() {
+    if (saving) {
+      return;
+    }
+    if (!user) {
+      Alert.alert('Update Failed', 'No signed-in user found. Please log in again.');
       return;
     }
 
     setErrors({});
     setSaving(true);
 
-    const cleanUsername = username.trim();
-    const cleanEmail = email.trim();
-
-    let newHeight = 0;
-    if (height.trim() !== '') {
-      newHeight = Number(height);
-    } else if (user && user.height) {
-      newHeight = user.height;
-    }
-
-    let newWeight = 0;
-    if (weight.trim() !== '') {
-      newWeight = Number(weight);
-    } else if (user && user.weight) {
-      newWeight = user.weight;
-    }
-
-    let accountId = 'local-user';
-    if (user && user.id) {
-      accountId = user.id;
-    }
-
-    // Updated User object to pass back to ProfileScreen.tsx
-    const updatedUser = new User({
-      id: accountId,
-      email: cleanEmail,
-      name: cleanUsername,
-      gender: user?.gender,
-      age: user?.age,
-      height: newHeight || user?.height,
-      weight: newWeight || user?.weight,
-      fitnessGoal: user?.fitnessGoal,
-      activityLevel: user?.activityLevel,
-      pdpaAccepted: user ? user.pdpaAccepted : true,
-      pdpaAcceptedAt: user?.pdpaAcceptedAt,
-      authProvider: user?.authProvider || 'email',
-    });
-
-    function goBackToProfile() {
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-      if (navigation?.navigate) {
-        navigation.navigate('Profile', { user: updatedUser });
-      } else {
-        navigation?.goBack?.();
-      }
-    }
-
     try {
-      const ok = await updateAccountController.updateAccount(
-        accountId,
-        cleanUsername,
-        cleanEmail,
-        getDobFromAge(user?.age),
-        getGenderCode(user?.gender),
-        newHeight,
-        newWeight,
-        'registered_user',
-        currentPassword || undefined,
-        newPassword || undefined,
-      );
+      const result = await updateAccountController.updateMyAccount(user, {
+        username: username,
+        email: email,
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+        confirmPassword: confirmPassword,
+        weight: weight,
+        height: height,
+      });
 
-      if (ok) {
-        Alert.alert('Success', 'Account updated successfully.', [
-          { text: 'OK', onPress: goBackToProfile },
-        ]);
-      } else {
-        Alert.alert(
-          'Update Failed',
-          'Could not update account. The username or email may already be in use.',
-        );
+      if (result.ok === false) {
+        setErrors(result.errors);
+        if (result.general) {
+          Alert.alert('Update Failed', result.general);
+        }
+        return;
       }
-    } catch (err) {
-      if (err instanceof ApiError) {
-        // Real error returned by Flask backend (e.g. 400 / 404 / 409)
-        Alert.alert('Update Failed', err.message || 'Could not update account.');
-      } else {
-        // Flask backend is offline, so save changes locally for this session
-        Alert.alert('Saved Locally', 'Account details updated for this session.', [
-          { text: 'OK', onPress: goBackToProfile },
-        ]);
-      }
+
+      Alert.alert('Success', result.message, [
+        { text: 'OK', onPress: () => goBackToProfile(result.user) },
+      ]);
     } finally {
       setSaving(false);
     }

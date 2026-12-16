@@ -1,7 +1,9 @@
 // Controller for the Update Account use case.
 // Receives the edited details from UpdateAccountPage and asks the Account entity to update.
 
+import { authErrorMessage, updateMyAccount } from '../../services/authServices';
 import { Account, AccountGender } from '../entity/Account';
+import { User } from '../entity/User';
 
 export type UpdateAccountFormData = {
   username: string;
@@ -22,6 +24,10 @@ export type UpdateAccountErrors = {
   weight?: string;
   height?: string;
 };
+
+export type UpdateMyAccountResult =
+  | { ok: true; user: User; message: string }
+  | { ok: false; errors: UpdateAccountErrors; general?: string };
 
 export class UpdateAccountController {
   validate(data: UpdateAccountFormData): UpdateAccountErrors {
@@ -115,5 +121,75 @@ export class UpdateAccountController {
       currentPassword,
       newPassword,
     );
+  }
+
+  // Member updates their OWN account (UpdateAccountScreen).
+  // Validates, then updates Firebase Auth (name / email / password) and the Firestore profile.
+  // The existing updateAccount() above is still used by the admin screens.
+  async updateMyAccount(user: User, data: UpdateAccountFormData): Promise<UpdateMyAccountResult> {
+    const errors = this.validate(data);
+    if (Object.keys(errors).length > 0) {
+      return { ok: false, errors: errors };
+    }
+
+    const name = data.username.trim();
+    const email = data.email.trim();
+    const height =
+      data.height !== undefined && data.height.trim() !== '' ? Number(data.height) : user.height;
+    const weight =
+      data.weight !== undefined && data.weight.trim() !== '' ? Number(data.weight) : user.weight;
+
+    try {
+      const outcome = await updateMyAccount({
+        name: name,
+        email: email,
+        height: height,
+        weight: weight,
+        currentPassword: data.currentPassword || undefined,
+        newPassword: data.newPassword || undefined,
+      });
+
+      const updatedUser = new User({
+        id: user.id,
+        // If a verification link was sent, the email has not changed yet
+        email: outcome.emailVerificationSent ? user.email : email,
+        name: name,
+        gender: user.gender,
+        age: user.age,
+        height: height,
+        weight: weight,
+        fitnessGoal: user.fitnessGoal,
+        activityLevel: user.activityLevel,
+        pdpaAccepted: user.pdpaAccepted,
+        pdpaAcceptedAt: user.pdpaAcceptedAt,
+        authProvider: user.authProvider,
+      });
+
+      const message = outcome.emailVerificationSent
+        ? 'Account updated. We sent a verification link to ' + email +
+          '. Your email changes once you confirm it.'
+        : 'Account updated successfully.';
+
+      return { ok: true, user: updatedUser, message: message };
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code;
+
+      if (code === 'app/current-password-required') {
+        return {
+          ok: false,
+          errors: { currentPassword: 'Enter your current password to change your email or password.' },
+        };
+      }
+      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+        return { ok: false, errors: { currentPassword: 'Current password is incorrect.' } };
+      }
+      if (code === 'auth/weak-password') {
+        return { ok: false, errors: { newPassword: 'New password is too weak.' } };
+      }
+      if (code === 'auth/email-already-in-use' || code === 'auth/invalid-email') {
+        return { ok: false, errors: { email: authErrorMessage(err) } };
+      }
+      return { ok: false, errors: {}, general: authErrorMessage(err) };
+    }
   }
 }

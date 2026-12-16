@@ -1,3 +1,5 @@
+import json
+import os
 from functools import wraps
 
 import firebase_admin
@@ -9,10 +11,36 @@ from flask_cors import CORS
 app = Flask(__name__)
 CORS(app)  # Allows your React Native app to make requests
 
-# Initialize Firebase
-cred = credentials.Certificate("serviceAccountKey.json")
-firebase_admin.initialize_app(cred)
-db = firestore.client()
+
+def init_firebase():
+    """Start the Firebase Admin SDK if a service account is available.
+
+    Looks for, in this order:
+      1. FIREBASE_SERVICE_ACCOUNT_JSON  - the key's JSON text (use this on a hosting service)
+      2. FIREBASE_SERVICE_ACCOUNT_PATH, or ./serviceAccountKey.json - a key file on this machine
+
+    Returns a Firestore client, or None when no key is found. Sign up, log in and
+    account updates in the app do NOT use this server, so the app works without it.
+    """
+    raw_json = os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON")
+    key_path = os.environ.get("FIREBASE_SERVICE_ACCOUNT_PATH", "serviceAccountKey.json")
+
+    if raw_json:
+        cred = credentials.Certificate(json.loads(raw_json))
+    elif os.path.exists(key_path):
+        cred = credentials.Certificate(key_path)
+    else:
+        print(
+            "WARNING: no Firebase service account found, so the workout routes are disabled. "
+            "(Sign up, log in and account updates in the app still work.)"
+        )
+        return None
+
+    firebase_admin.initialize_app(cred)
+    return firestore.client()
+
+
+db = init_firebase()
 
 
 def require_auth(fn):
