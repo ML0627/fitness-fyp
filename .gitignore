@@ -42,3 +42,12 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# backend
+backend/venv/
+backend/.venv/
+backend/serviceAccountKey.json
+backend/.env
+__pycache__/
+*.pyc
+*.pyo
