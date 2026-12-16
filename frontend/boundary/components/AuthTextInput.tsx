@@ -1,3 +1,4 @@
+// Reusable labeled text input used by LoginScreen.tsx and SignUpScreen.tsx
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import {
@@ -24,45 +25,62 @@ export default function AuthTextInput({
   ...props
 }: AuthTextInputProps) {
   const [focused, setFocused] = useState(false);
-  const [visible, setVisible] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+
+  const rowStyles: any[] = [styles.inputRow];
+  if (focused) {
+    rowStyles.push(styles.inputRowFocused);
+  }
+  if (error) {
+    rowStyles.push(styles.inputRowError);
+  }
+
+  function handleTogglePassword() {
+    if (showPassword) {
+      setShowPassword(false);
+    } else {
+      setShowPassword(true);
+    }
+  }
+
+  let eyeIcon: 'eye-off-outline' | 'eye-outline' = 'eye-outline';
+  let eyeLabel = 'Show password';
+  if (showPassword) {
+    eyeIcon = 'eye-off-outline';
+    eyeLabel = 'Hide password';
+  }
 
   return (
     <View style={styles.wrapper}>
       <Text style={styles.label}>{label}</Text>
-      <View
-        style={[
-          styles.inputRow,
-          focused && styles.inputRowFocused,
-          !!error && styles.inputRowError,
-        ]}
-      >
+      <View style={rowStyles}>
         <TextInput
           {...props}
           style={[styles.input, style]}
           placeholderTextColor={colors.textMuted}
-          secureTextEntry={isPassword && !visible}
+          secureTextEntry={isPassword && !showPassword}
           onFocus={(event) => {
             setFocused(true);
-            props.onFocus?.(event);
+            if (props.onFocus) {
+              props.onFocus(event);
+            }
           }}
           onBlur={(event) => {
             setFocused(false);
-            props.onBlur?.(event);
+            if (props.onBlur) {
+              props.onBlur(event);
+            }
           }}
         />
         {isPassword ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={visible ? 'Hide password' : 'Show password'}
+            accessibilityLabel={eyeLabel}
             hitSlop={8}
-            onPress={() => setVisible((value) => !value)}
+            onPress={handleTogglePassword}
             style={styles.toggle}
           >
-            <Ionicons
-              name={visible ? 'eye-off-outline' : 'eye-outline'}
-              size={20}
-              color={colors.textMuted}
-            />
+            <Ionicons name={eyeIcon} size={20} color={colors.textMuted} />
           </Pressable>
         ) : null}
       </View>

@@ -1,10 +1,17 @@
+// Boundary Screen for Profile & Settings (Use Case #21 Log Out, links to Use Case #22 Update Account)
+// Opened from: HomeScreen.tsx (top-left user avatar)
+// Controller used: ProfileController.ts
+// Navigates to: UpdateAccountScreen.tsx ("Edit" button), WelcomeScreen.tsx (on Log Out)
 import { Ionicons } from '@expo/vector-icons';
+import { useEffect, useState } from 'react';
 import {
   Alert,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -23,11 +30,88 @@ interface ProfileScreenProps {
 
 const profileController = new ProfileController();
 
-export default function ProfileScreen({ navigation, route }: ProfileScreenProps) {
+export default function ProfileScreen(props: ProfileScreenProps) {
+  const navigation = props.navigation;
+  const route = props.route;
   const user = route?.params?.user;
-  const profile = profileController.getProfileData(user);
+  const initialProfile = profileController.getProfileData(user);
+  const [profile, setProfile] = useState(initialProfile);
 
-  const handleLogout = () => {
+  // Refresh displayed profile whenever UpdateAccountScreen sends back an updated user
+  useEffect(() => {
+    setProfile(profileController.getProfileData(user));
+  }, [user]);
+
+  const [editVisible, setEditVisible] = useState(false);
+  const [draftName, setDraftName] = useState(initialProfile.name);
+  const [draftHeight, setDraftHeight] = useState(initialProfile.height.replace(/\D/g, ''));
+  const [draftWeight, setDraftWeight] = useState(initialProfile.weight.replace(/\D/g, ''));
+  const [draftAge, setDraftAge] = useState(String(initialProfile.age).replace(/\D/g, ''));
+  const [draftGoal, setDraftGoal] = useState(initialProfile.fitnessGoal);
+  const [draftActivity, setDraftActivity] = useState(initialProfile.activityLevel);
+
+  function openEditModal() {
+    setDraftName(profile.name);
+    setDraftHeight(profile.height.replace(/\D/g, ''));
+    setDraftWeight(profile.weight.replace(/\D/g, ''));
+    setDraftAge(String(profile.age).replace(/\D/g, ''));
+    setDraftGoal(profile.fitnessGoal);
+    setDraftActivity(profile.activityLevel);
+    setEditVisible(true);
+  }
+
+  function handleSaveProfile() {
+    const trimmedName = draftName.trim();
+    if (trimmedName === '' || trimmedName.length < 2) {
+      Alert.alert('Invalid Name', 'Name must be at least 2 characters.');
+      return;
+    }
+
+    const ageNum = Number(draftAge);
+    if (draftAge.trim() === '' || isNaN(ageNum) || ageNum < 13 || ageNum > 100) {
+      Alert.alert('Invalid Age', 'Enter a valid age between 13 and 100.');
+      return;
+    }
+
+    const h = Number(draftHeight);
+    if (draftHeight.trim() === '' || isNaN(h) || h < 80 || h > 260) {
+      Alert.alert('Invalid Height', 'Height must be between 80cm and 260cm.');
+      return;
+    }
+
+    const w = Number(draftWeight);
+    if (draftWeight.trim() === '' || isNaN(w) || w < 25 || w > 350) {
+      Alert.alert('Invalid Weight', 'Weight must be between 25kg and 350kg.');
+      return;
+    }
+
+    const bmiNum = w / Math.pow(h / 100, 2);
+    const bmi = bmiNum.toFixed(1);
+    let bmiCategory = 'Obese';
+    if (bmiNum < 18.5) {
+      bmiCategory = 'Underweight';
+    } else if (bmiNum < 25) {
+      bmiCategory = 'Normal';
+    } else if (bmiNum < 30) {
+      bmiCategory = 'Overweight';
+    }
+
+    setProfile({
+      ...profile,
+      name: trimmedName,
+      height: h + ' cm',
+      weight: w + ' kg',
+      age: ageNum + ' yrs',
+      fitnessGoal: draftGoal.trim() || profile.fitnessGoal,
+      activityLevel: draftActivity.trim() || profile.activityLevel,
+      bmi: bmi,
+      bmiCategory: bmiCategory,
+    });
+    setEditVisible(false);
+  }
+
+  // Use Case #21: Confirm log out and go back to WelcomeScreen
+  function handleLogout() {
     Alert.alert(
       'Log Out',
       'Are you sure you want to log out of ClubFit?',
@@ -49,19 +133,29 @@ export default function ProfileScreen({ navigation, route }: ProfileScreenProps)
         },
       ],
     );
-  };
+  }
 
-  const handleEditNotice = (settingName: string) => {
-    Alert.alert(settingName, `${settingName} settings are up to date.`);
-  };
+  function handleEditNotice(settingName: string) {
+    Alert.alert(settingName, settingName + ' settings are up to date.');
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       {/* Top Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.headerTitle}>Profile & Settings</Text>
-          <Text style={styles.headerSubtitle}>Manage your account and preferences</Text>
+        <View style={styles.headerLeft}>
+          <Pressable
+            onPress={() => navigation?.goBack?.()}
+            hitSlop={10}
+            style={styles.backBtn}
+            accessibilityLabel="Back"
+          >
+            <Ionicons name="arrow-back" size={22} color={colors.text} />
+          </Pressable>
+          <View>
+            <Text style={styles.headerTitle}>Profile & Settings</Text>
+            <Text style={styles.headerSubtitle}>Manage your account and preferences</Text>
+          </View>
         </View>
         <Pressable style={styles.headerIconBtn} onPress={handleLogout}>
           <Ionicons name="log-out-outline" size={24} color={colors.danger} />
@@ -89,7 +183,7 @@ export default function ProfileScreen({ navigation, route }: ProfileScreenProps)
         {/* Physical Metrics Grid */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Body & Fitness Profile</Text>
-          <Pressable onPress={() => handleEditNotice('Edit Profile')}>
+          <Pressable onPress={() => navigation?.navigate?.('UpdateAccount', { user })}>
             <Text style={styles.sectionAction}>Edit</Text>
           </Pressable>
         </View>
@@ -192,6 +286,49 @@ export default function ProfileScreen({ navigation, route }: ProfileScreenProps)
           <Text style={styles.logoutBtnText}>Log Out</Text>
         </Pressable>
       </ScrollView>
+
+      <Modal visible={editVisible} animationType="slide" transparent>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Edit Profile</Text>
+            <Text style={styles.inputLabel}>Name</Text>
+            <TextInput style={styles.input} value={draftName} onChangeText={setDraftName} />
+            <Text style={styles.inputLabel}>Height (cm)</Text>
+            <TextInput
+              style={styles.input}
+              value={draftHeight}
+              onChangeText={setDraftHeight}
+              keyboardType="numeric"
+            />
+            <Text style={styles.inputLabel}>Weight (kg)</Text>
+            <TextInput
+              style={styles.input}
+              value={draftWeight}
+              onChangeText={setDraftWeight}
+              keyboardType="numeric"
+            />
+            <Text style={styles.inputLabel}>Age</Text>
+            <TextInput
+              style={styles.input}
+              value={draftAge}
+              onChangeText={setDraftAge}
+              keyboardType="numeric"
+            />
+            <Text style={styles.inputLabel}>Target Goal</Text>
+            <TextInput style={styles.input} value={draftGoal} onChangeText={setDraftGoal} />
+            <Text style={styles.inputLabel}>Activity Level</Text>
+            <TextInput style={styles.input} value={draftActivity} onChangeText={setDraftActivity} />
+            <View style={styles.modalActions}>
+              <Pressable style={styles.cancelBtn} onPress={() => setEditVisible(false)}>
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </Pressable>
+              <Pressable style={styles.saveBtn} onPress={handleSaveProfile}>
+                <Text style={styles.saveBtnText}>Save</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -211,6 +348,20 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerTitle: {
     fontSize: 22,
@@ -426,5 +577,66 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '800',
     color: colors.danger,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 20,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.text,
+    marginBottom: 12,
+  },
+  inputLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textMuted,
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 14,
+    color: colors.text,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+    marginTop: 18,
+  },
+  cancelBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: '#F3F4F6',
+  },
+  cancelBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  saveBtn: {
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: colors.primary,
+  },
+  saveBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
 });

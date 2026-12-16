@@ -17,6 +17,7 @@ export type ActivityLevel =
   | 'very_active';
 
 export interface UserProfileParams {
+  id?: string;
   email: string;
   name?: string;
   gender?: Gender;
@@ -31,6 +32,7 @@ export interface UserProfileParams {
 }
 
 export class User {
+  id: string;
   email: string;
   name: string;
   gender?: Gender;
@@ -45,11 +47,18 @@ export class User {
 
   constructor(emailOrParams: string | UserProfileParams, name?: string) {
     if (typeof emailOrParams === 'string') {
+      // Create a simple ID from the email if no backend ID was provided
+      this.id = 'usr_' + emailOrParams.toLowerCase().replace(/[^a-z0-9]/g, '');
       this.email = emailOrParams;
       this.name = name || emailOrParams.split('@')[0];
       this.pdpaAccepted = false;
       this.authProvider = 'email';
     } else {
+      if (emailOrParams.id) {
+        this.id = emailOrParams.id;
+      } else {
+        this.id = 'usr_' + emailOrParams.email.toLowerCase().replace(/[^a-z0-9]/g, '');
+      }
       this.email = emailOrParams.email;
       this.name = emailOrParams.name || emailOrParams.email.split('@')[0];
       this.gender = emailOrParams.gender;

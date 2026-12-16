@@ -1,5 +1,7 @@
+// Boundary Screen: Home tab (Main dashboard)
+// Controller used: HomeController.ts
+// Navigates to: ProfileScreen (top-left avatar), Record tab (recommended workout), WelcomeScreen (logout)
 import { Ionicons } from '@expo/vector-icons';
-import { useMemo } from 'react';
 import {
   Alert,
   Pressable,
@@ -24,13 +26,16 @@ interface HomeScreenProps {
 
 const homeController = new HomeController();
 
-export default function HomeScreen({ navigation, route }: HomeScreenProps) {
+export default function HomeScreen(props: HomeScreenProps) {
+  const navigation = props.navigation;
+  const route = props.route;
   const user = route?.params?.user;
   const userName = user?.name || 'Athlete';
   const userEmail = user?.email || 'athlete@clubfit.com';
 
-  const dailyStats = useMemo(() => homeController.getDailyStats(user), [user]);
-  const recommendedWorkouts = useMemo(() => homeController.getRecommendedWorkouts(user), [user]);
+  // Load daily stats and recommended workouts from HomeController.ts
+  const dailyStats = homeController.getDailyStats(user);
+  const recommendedWorkouts = homeController.getRecommendedWorkouts(user);
 
   const goalLabels: Record<string, string> = {
     weight_loss: 'Weight Loss',
@@ -47,10 +52,18 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
     very_active: 'Very Active',
   };
 
-  const displayGoal = user?.fitnessGoal ? goalLabels[user.fitnessGoal] || user.fitnessGoal : 'General Fitness';
-  const displayActivity = user?.activityLevel ? activityLabels[user.activityLevel] || user.activityLevel : 'Active';
+  let displayGoal = 'General Fitness';
+  if (user && user.fitnessGoal) {
+    displayGoal = goalLabels[user.fitnessGoal] || user.fitnessGoal;
+  }
 
-  const handleLogout = () => {
+  let displayActivity = 'Active';
+  if (user && user.activityLevel) {
+    displayActivity = activityLabels[user.activityLevel] || user.activityLevel;
+  }
+
+  // Confirm log out and go back to WelcomeScreen
+  function handleLogout() {
     Alert.alert(
       'Log Out',
       'Are you sure you want to log out of ClubFit?',
@@ -72,12 +85,13 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
         },
       ],
     );
-  };
+  }
 
-  const handleRoutinePress = (title: string, duration: number, cal: number) => {
+  // Ask the user if they want to start the tapped workout in RecordScreen
+  function handleRoutinePress(title: string, duration: number, cal: number) {
     Alert.alert(
       title,
-      `Duration: ${duration} mins\nEstimated Burn: ${cal} kcal\n\nWould you like to start this workout now?`,
+      'Duration: ' + duration + ' mins\nEstimated Burn: ' + cal + ' kcal\n\nWould you like to start this workout now?',
       [
         { text: 'Close', style: 'cancel' },
         {
@@ -90,18 +104,30 @@ export default function HomeScreen({ navigation, route }: HomeScreenProps) {
         },
       ],
     );
-  };
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       {/* Top Header */}
       <View style={styles.header}>
         <View style={styles.userSection}>
-          <View style={styles.avatar}>
+          <Pressable
+            onPress={() => {
+              const parentNav = navigation?.getParent?.();
+              if (parentNav?.navigate) {
+                parentNav.navigate('Profile', { user });
+              } else if (navigation?.navigate) {
+                navigation.navigate('Profile', { user });
+              }
+            }}
+            hitSlop={8}
+            style={styles.avatar}
+            accessibilityLabel="Open Profile"
+          >
             <Text style={styles.avatarText}>
               {userName.slice(0, 2).toUpperCase()}
             </Text>
-          </View>
+          </Pressable>
           <View>
             <Text style={styles.greeting}>Welcome back 👋</Text>
             <Text style={styles.userName}>{userName}</Text>

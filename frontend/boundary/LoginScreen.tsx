@@ -1,3 +1,7 @@
+// Boundary Screen for Use Case #20: Log In (Registered User)
+// Opened from: WelcomeScreen.tsx ("Sign In") or SignUpScreen.tsx ("Log In")
+// Controller used: LoginController.ts (returns User entity)
+// Navigates to: Home (MainTabNavigator) on success, SignUpScreen on "Sign Up"
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useState } from 'react';
@@ -13,6 +17,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AdminLoginController } from '../control/AdminLoginController';
 import { LoginController, LoginErrors } from '../control/LoginController';
 import { AuthStackParamList } from '../navigation/types';
 import { colors } from '../theme/colors';
@@ -22,55 +27,73 @@ import PrimaryButton from './components/PrimaryButton';
 type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
 const loginController = new LoginController();
+const adminLoginController = new AdminLoginController();
 
-export default function LoginScreen({ navigation }: Props) {
+export default function LoginScreen(props: Props) {
+  const navigation = props.navigation;
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<LoginErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
 
-  const handleSubmit = () => {
+  // Login button handler (calls LoginController.login)
+  async function handleSubmit() {
     setSubmitting(true);
+
     try {
+      const admin = await adminLoginController.loginAdmin(email, password);
+
+      if (admin.ok) {
+        setErrors({});
+        navigation.replace('AdminDashBoard', { account: admin.account });
+        return;
+      }
+
+      if (admin.reason === 'suspended') {
+        setErrors({ general: 'This account has been suspended.' });
+        return;
+      }
+
       const result = loginController.login(email, password);
-      if (!result.ok) {
+
+      if (result.ok === false) {
         setErrors(result.errors);
         return;
       }
 
       setErrors({});
-      // Directs to Home page on successful login
       navigation.replace('Home', { user: result.user });
     } finally {
       setSubmitting(false);
     }
-  };
+  }
 
-  const handleGoogleSignIn = async () => {
+  // Google Sign-In button handler (calls LoginController.loginWithGoogle)
+  async function handleGoogleSignIn() {
     setGoogleSubmitting(true);
     try {
       const result = await loginController.loginWithGoogle();
-      if (!result.ok) {
+      if (result.ok === false) {
         Alert.alert('Google Sign-In Error', result.errors.general || 'Authentication failed.');
         return;
       }
 
-      // Directs to Home page on successful Google login
       navigation.replace('Home', { user: result.user });
     } finally {
       setGoogleSubmitting(false);
     }
-  };
+  }
 
-  const handleForgotPassword = () => {
-    Alert.alert(
-      'Reset Password',
-      email
-        ? `A password recovery link has been sent to ${email}.`
-        : 'Please enter your email above to receive a password reset link.',
-    );
-  };
+  // Forgot Password link handler
+  function handleForgotPassword() {
+    if (email !== '') {
+      Alert.alert('Reset Password', 'A password recovery link has been sent to ' + email + '.');
+    } else {
+      Alert.alert('Reset Password', 'Please enter your email above to receive a password reset link.');
+    }
+  }
 
   return (
     <SafeAreaView style={styles.safe}>
