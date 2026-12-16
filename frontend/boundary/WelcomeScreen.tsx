@@ -1,3 +1,5 @@
+// Boundary Screen: Landing / Welcome screen
+// Navigates to: SignUpScreen.tsx, LoginScreen.tsx, or Home (Guest mode)
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useState } from 'react';
@@ -28,11 +30,12 @@ const QUICK_TOOLS: {
   { icon: 'people-outline', label: 'Members' },
 ];
 
-export default function WelcomeScreen({ navigation }: Props) {
+export default function WelcomeScreen(props: Props) {
+  const navigation = props.navigation;
   const [agreed, setAgreed] = useState(true);
 
-  const handleAction = (target: 'SignUp' | 'Login' | 'Guest') => {
-    if (!agreed) {
+  function handleAction(target: 'SignUp' | 'Login' | 'Guest') {
+    if (agreed === false) {
       Alert.alert(
         'Terms & Privacy',
         'Please agree to the Terms & Conditions and Privacy Policy to continue.',
@@ -45,7 +48,20 @@ export default function WelcomeScreen({ navigation }: Props) {
     } else {
       navigation.navigate(target);
     }
-  };
+  }
+
+  function handleToggleAgreed() {
+    if (agreed) {
+      setAgreed(false);
+    } else {
+      setAgreed(true);
+    }
+  }
+
+  let checkboxStyle: any = styles.checkbox;
+  if (agreed) {
+    checkboxStyle = [styles.checkbox, styles.checkboxChecked];
+  }
 
   return (
     <SafeAreaView style={styles.root}>
@@ -122,10 +138,10 @@ export default function WelcomeScreen({ navigation }: Props) {
 
         <View style={styles.footerBottomRow}>
           <Pressable
-            onPress={() => setAgreed((prev) => !prev)}
+            onPress={handleToggleAgreed}
             style={styles.termsRow}
           >
-            <View style={[styles.checkbox, agreed && styles.checkboxChecked]}>
+            <View style={checkboxStyle}>
               {agreed && <Ionicons name="checkmark" size={12} color="#FFFFFF" />}
             </View>
             <Text style={styles.termsText}>Agree to Terms & Privacy</Text>

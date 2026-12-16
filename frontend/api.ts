@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 // Shared HTTP client for the Flask backend.
 
 // Set EXPO_PUBLIC_API_URL in your .env file (see .env.example). Defaults:
@@ -10,8 +12,6 @@ const BASE_URL =
   (Platform.OS === 'android'
     ? 'http://10.0.2.2:5000/api'
     : 'http://localhost:5000/api');
-
-import { Platform } from 'react-native';
 
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
@@ -43,16 +43,26 @@ export async function apiRequest<T = unknown>(
   path: string,
   body?: unknown,
   tolerate: number[] = [],
+  timeoutMs = 3000,
 ): Promise<ApiResponse<T>> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (authToken) headers.Authorization = `Bearer ${authToken}`;
 
-  const res = await fetch(`${BASE_URL}${path}`, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 
   let data: T | null = null;
   try {

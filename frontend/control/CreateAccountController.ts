@@ -1,7 +1,6 @@
-// Use case: Create Account
-// One use case, one controller (BCE Pattern).
-// Boundary: SignUpScreen
-// Entity: User
+// Controller for Use Case #43: Create Account (Guest User)
+// Called by: SignUpScreen.tsx
+// Entity used: User.ts
 import { ActivityLevel, FitnessGoal, Gender, User } from '../entity/User';
 
 export type CreateAccountFormData = {
@@ -38,6 +37,7 @@ export type CreateAccountResult =
   | { ok: false; errors: CreateAccountErrors };
 
 export class CreateAccountController {
+  // Validate all sign-up inputs and return a new User entity if valid
   createAccount(data: CreateAccountFormData): CreateAccountResult {
     const errors: CreateAccountErrors = {};
     const trimmedName = (data.name || '').trim();
@@ -45,32 +45,32 @@ export class CreateAccountController {
     const password = data.password || '';
     const confirmPassword = data.confirmPassword || '';
 
-    // 1. Account credentials validation
-    if (!trimmedName) {
+    // 1. Check account details
+    if (trimmedName === '') {
       errors.name = 'Full name is required.';
     } else if (trimmedName.length < 2) {
       errors.name = 'Name must be at least 2 characters.';
     }
 
-    if (!trimmedEmail) {
+    if (trimmedEmail === '') {
       errors.email = 'Email address is required.';
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       errors.email = 'Enter a valid email address.';
     }
 
-    if (!password) {
+    if (password === '') {
       errors.password = 'Password is required.';
     } else if (password.length < 8) {
       errors.password = 'Password must be at least 8 characters.';
     }
 
-    if (!confirmPassword) {
+    if (confirmPassword === '') {
       errors.confirmPassword = 'Confirm your password.';
     } else if (password !== confirmPassword) {
       errors.confirmPassword = 'Passwords do not match.';
     }
 
-    // 2. Personal fitness metrics validation
+    // 2. Check fitness profile values
     if (!data.gender) {
       errors.gender = 'Please select your gender.';
     }
@@ -104,14 +104,14 @@ export class CreateAccountController {
       errors.activityLevel = 'Select your current activity level.';
     }
 
-    // 3. PDPA consent validation (Mandatory under Personal Data Protection Act)
-    if (!data.pdpaAccepted) {
+    // 3. Check PDPA consent
+    if (data.pdpaAccepted === false) {
       errors.pdpaConsent =
         'You must acknowledge and agree to the PDPA consent terms before creating an account.';
     }
 
     if (Object.keys(errors).length > 0) {
-      return { ok: false, errors };
+      return { ok: false, errors: errors };
     }
 
     const user = new User({
@@ -135,7 +135,7 @@ export class CreateAccountController {
       pdpaAcceptedAt: user.pdpaAcceptedAt,
     });
 
-    return { ok: true, user };
+    return { ok: true, user: user };
   }
 }
 

@@ -20,6 +20,22 @@ export interface ClubMember {
   recentActivities: MemberActivity[];
 }
 
+export interface ClubPost {
+  id: string;
+  author: string;
+  avatarText: string;
+  text: string;
+  timeAgo: string;
+}
+
+export interface Message {
+  messageId: string;
+  senderId: string;
+  receiverId: string;
+  content: string;
+  sentAt: string;
+}
+
 export interface Club {
   id: string;
   name: string;
@@ -28,9 +44,11 @@ export interface Club {
   schedule: string;
   membersCount: number;
   description: string;
+  rules?: string;
   isJoined: boolean;
   tag: string;
   members: ClubMember[];
+  posts?: ClubPost[];
 }
 
 export interface ChallengeParticipant {
@@ -88,6 +106,7 @@ export class ClubController {
       schedule: 'Mon, Wed, Fri · 6:00 PM',
       membersCount: 348,
       description: 'Official student & faculty fitness club for group workouts and gym buddies.',
+      rules: '1. Be respectful and supportive to all members.\n2. Re-rack weights and wipe down gym equipment after use.\n3. RSVP at least 2 hours before group sessions.\n4. Log honest workout metrics for Club Wars.',
       isJoined: true,
       tag: 'Official',
       members: [
@@ -163,6 +182,7 @@ export class ClubController {
       schedule: 'Tue, Thu · 6:30 AM',
       membersCount: 192,
       description: 'Morning 5km–10km runs every Tuesday and Thursday at 6:30 AM.',
+      rules: '1. Arrive 10 minutes early for warm-up at Bishan Park.\n2. Keep to the left on shared park connectors.\n3. Wear reflective gear or light colours for early morning runs.',
       isJoined: false,
       tag: 'Cardio',
       members: [
@@ -221,6 +241,7 @@ export class ClubController {
       schedule: 'Tue, Thu, Sat · 7:00 PM',
       membersCount: 145,
       description: 'Focused on compound lifts: squat, bench, deadlift form & progressive overload.',
+      rules: '1. Always use safety pins or a spotter on heavy sets.\n2. Chalk must be cleaned off bars and benches.\n3. No ego lifting — prioritize safe technique.',
       isJoined: false,
       tag: 'Strength',
       members: [
@@ -264,6 +285,7 @@ export class ClubController {
       schedule: 'Sun · 9:00 AM',
       membersCount: 88,
       description: 'Weekly stretching, injury prevention, core strength, and breathwork.',
+      rules: '1. Bring your own yoga mat and towel.\n2. Keep phones on silent during sessions.\n3. Inform the instructor of any injuries beforehand.',
       isJoined: false,
       tag: 'Wellness',
       members: [
@@ -359,6 +381,56 @@ export class ClubController {
     return [...this.clubs];
   }
 
+  // Check if another club already uses the same name (used by CreateClubController)
+  hasClubName(name: string): boolean {
+    const cleanName = name.trim().toLowerCase();
+    for (let i = 0; i < this.clubs.length; i++) {
+      if (this.clubs[i].name.trim().toLowerCase() === cleanName) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  createClub(
+    name: string,
+    category: string,
+    location: string,
+    schedule: string,
+    description: string,
+    rules?: string,
+  ): Club {
+    const newClub: Club = {
+      id: `club_${Date.now()}`,
+      name: name.trim(),
+      category: category.trim() || 'Running',
+      location: location.trim() || 'Singapore',
+      schedule: schedule.trim() || 'Weekly',
+      membersCount: 1,
+      description: description.trim() || 'Community fitness club.',
+      rules: rules?.trim() || undefined,
+      isJoined: true,
+      tag: category.trim() || 'Fitness',
+      members: [
+        {
+          id: `m_${Date.now()}`,
+          name: 'You (Admin)',
+          role: 'Admin',
+          avatarText: 'ME',
+          weeklyRuns: '0 km',
+          bio: 'Club founder',
+          location: location.trim() || 'Singapore',
+          followersCount: 0,
+          followingCount: 0,
+          isFollowing: false,
+          recentActivities: [],
+        },
+      ],
+    };
+    this.clubs = [newClub, ...this.clubs];
+    return newClub;
+  }
+
   getClubById(clubId: string): Club | undefined {
     return this.clubs.find((c) => c.id === clubId);
   }
@@ -446,6 +518,123 @@ export class ClubController {
 
   getLeaderboard(): LeaderboardMember[] {
     return [...this.leaderboard];
+  }
+
+  getClubPosts(clubId: string): ClubPost[] {
+    const club = this.clubs.find((c) => c.id === clubId);
+    return club?.posts ? [...club.posts] : [];
+  }
+
+  // Get the rules for one club (used by ViewClubRulesController)
+  viewClubRules(clubId: string): string {
+    const club = this.getClubById(clubId);
+    if (club && club.rules && club.rules.trim() !== '') {
+      return club.rules.trim();
+    }
+    return 'No rules defined yet';
+  }
+
+  // Search clubs that the user has NOT joined yet (used by SearchCompetitorClubsController)
+  searchCompetitorClubs(query: string): Club[] {
+    const keyword = query.trim().toLowerCase();
+    const results: Club[] = [];
+
+    for (let i = 0; i < this.clubs.length; i++) {
+      const club = this.clubs[i];
+      if (club.isJoined) {
+        continue;
+      }
+
+      if (keyword === '') {
+        results.push(club);
+        continue;
+      }
+
+      const matchName = club.name.toLowerCase().includes(keyword);
+      const matchCategory = club.category.toLowerCase().includes(keyword);
+      const matchLocation = club.location.toLowerCase().includes(keyword);
+
+      let matchMember = false;
+      for (let j = 0; j < club.members.length; j++) {
+        if (club.members[j].name.toLowerCase().includes(keyword)) {
+          matchMember = true;
+          break;
+        }
+      }
+
+      if (matchName || matchCategory || matchLocation || matchMember) {
+        results.push(club);
+      }
+    }
+
+    return results;
+  }
+
+  // Check if two clubs already have an active challenge (used by ViewCompetitorClubController)
+  hasActiveChallenge(clubAName: string, clubBName: string): boolean {
+    const a = clubAName.trim().toLowerCase();
+    const b = clubBName.trim().toLowerCase();
+
+    for (let i = 0; i < this.clubChallenges.length; i++) {
+      const challenge = this.clubChallenges[i];
+      const c1 = challenge.challengerClubName.trim().toLowerCase();
+      const c2 = challenge.opponentClubName.trim().toLowerCase();
+      if ((c1 === a && c2 === b) || (c1 === b && c2 === a)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Return both the competitor club and the user's club (used by ViewCompetitorClubController)
+  viewCompetitorClub(clubId: string, myClubId: string): { club: Club | undefined; myClub: Club | undefined } {
+    return {
+      club: this.getClubById(clubId),
+      myClub: this.getClubById(myClubId),
+    };
+  }
+
+  private messages: Message[] = [];
+
+  // Get saved chat messages with a member (used by ChatClubMemberController)
+  getMessages(memberId: string): Message[] {
+    const list: Message[] = [];
+    for (let i = 0; i < this.messages.length; i++) {
+      const msg = this.messages[i];
+      if (msg.senderId === memberId || msg.receiverId === memberId) {
+        list.push(msg);
+      }
+    }
+    return list;
+  }
+
+  // Save a new chat message (used by ChatClubMemberController)
+  chatClubMember(senderId: string, receiverId: string, content: string): boolean {
+    if (content.trim() === '') {
+      return false;
+    }
+    this.messages.push({
+      messageId: 'msg_' + String(Date.now()),
+      senderId,
+      receiverId,
+      content: content.trim(),
+      sentAt: new Date().toISOString(),
+    });
+    return true;
+  }
+
+  addClubPost(clubId: string, author: string, text: string): ClubPost[] {
+    const post: ClubPost = {
+      id: `post_${Date.now()}`,
+      author,
+      avatarText: author.slice(0, 2).toUpperCase(),
+      text: text.trim(),
+      timeAgo: 'Just now',
+    };
+    this.clubs = this.clubs.map((c) =>
+      c.id === clubId ? { ...c, posts: [post, ...(c.posts ?? [])] } : c,
+    );
+    return this.getClubPosts(clubId);
   }
 }
 

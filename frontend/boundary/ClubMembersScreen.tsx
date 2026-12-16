@@ -1,7 +1,10 @@
+// Boundary Screen: List & search members inside one club (links to Use Cases #38 View Member Profile, #39 Chat Club Member)
+// Opened from: ClubScreen.tsx ("Members" tile) or ClubDetailScreen.tsx ("See all")
+// Links to: sharedClubController (ClubController.ts), MemberProfileScreen.tsx, components/MemberChatModal.tsx
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -18,30 +21,46 @@ import MemberChatModal from './components/MemberChatModal';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'ClubMembers'>;
 
-export default function ClubMembersScreen({ navigation, route }: Props) {
+export default function ClubMembersScreen(props: Props) {
+  const navigation = props.navigation;
+  const route = props.route;
+
   const initialClub = route.params.club;
-  const [club, setClub] = useState(
-    () => sharedClubController.getClubById(initialClub.id) ?? initialClub,
-  );
+  const [club, setClub] = useState(() => {
+    const found = sharedClubController.getClubById(initialClub.id);
+    if (found) {
+      return found;
+    }
+    return initialClub;
+  });
   const [query, setQuery] = useState('');
   const [chatMember, setChatMember] = useState<ClubMember | null>(null);
 
+  // Refresh club members when returning to this screen
   useFocusEffect(
     useCallback(() => {
       const latest = sharedClubController.getClubById(initialClub.id);
-      if (latest) setClub(latest);
+      if (latest) {
+        setClub(latest);
+      }
     }, [initialClub.id]),
   );
 
-  const filteredMembers = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return club.members;
-    return club.members.filter(
-      (m) =>
-        m.name.toLowerCase().includes(q) ||
-        m.role.toLowerCase().includes(q),
-    );
-  }, [club.members, query]);
+  // Filter members by name or role
+  const keyword = query.trim().toLowerCase();
+  const filteredMembers: ClubMember[] = [];
+  for (let i = 0; i < club.members.length; i++) {
+    const m = club.members[i];
+    if (keyword === '') {
+      filteredMembers.push(m);
+    } else {
+      const matchName = m.name.toLowerCase().includes(keyword);
+      const matchRole = m.role.toLowerCase().includes(keyword);
+      if (matchName || matchRole) {
+        filteredMembers.push(m);
+      }
+    }
+  }
 
   return (
     <SafeAreaView style={styles.root}>

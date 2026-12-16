@@ -1,5 +1,5 @@
-// Use case: Record Workout & Health Metrics
-// BCE Pattern - Controller
+// Controller for Use Case #23: Record Workout & Health Metrics
+// Called by: RecordScreen.tsx
 import { Ionicons } from '@expo/vector-icons';
 
 export interface WorkoutTypeOption {
@@ -30,29 +30,41 @@ export class RecordController {
 
   private records: WorkoutRecordEntry[] = [];
 
+  // Return list of workout types for RecordScreen
   getWorkoutTypes(): WorkoutTypeOption[] {
-    return [...this.workoutTypes];
+    return this.workoutTypes.slice();
   }
 
+  // Estimate calories burned based on workout type and minutes
   calculateCalories(typeId: string, durationMinutes: number): number {
-    const type = this.workoutTypes.find((t) => t.id === typeId);
-    const rate = type ? type.defaultCaloriesPerHour : 400;
+    let rate = 400;
+    for (let i = 0; i < this.workoutTypes.length; i++) {
+      if (this.workoutTypes[i].id === typeId) {
+        rate = this.workoutTypes[i].defaultCaloriesPerHour;
+        break;
+      }
+    }
     return Math.round((rate / 60) * durationMinutes);
   }
 
+  // Save a completed workout into memory
   saveRecord(entry: Omit<WorkoutRecordEntry, 'timestamp'>): { ok: boolean; message: string; record?: WorkoutRecordEntry } {
     if (entry.durationMinutes <= 0) {
       return { ok: false, message: 'Please enter a valid workout duration greater than 0.' };
     }
+
     const newRecord: WorkoutRecordEntry = {
-      ...entry,
+      type: entry.type,
+      durationMinutes: entry.durationMinutes,
+      caloriesBurned: entry.caloriesBurned,
+      notes: entry.notes,
       timestamp: new Date(),
     };
     this.records.unshift(newRecord);
-    return { ok: true, message: `Successfully recorded ${entry.type} session!`, record: newRecord };
+    return { ok: true, message: 'Successfully recorded ' + entry.type + ' session!', record: newRecord };
   }
 
   getRecentRecords(): WorkoutRecordEntry[] {
-    return [...this.records];
+    return this.records.slice();
   }
 }

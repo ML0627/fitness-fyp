@@ -1,5 +1,7 @@
+// Boundary Modal for PDPA Privacy & Consent (part of Use Case #43: Create Account)
+// Opened by: SignUpScreen.tsx
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -50,18 +52,39 @@ const CONSENT_ITEMS: {
   },
 ];
 
-export default function PDPAConsentModal({
-  visible,
-  onAccept,
-  onDecline,
-}: PDPAConsentModalProps) {
-  const [agreedToTerms, setAgreedToTerms] = useState(true);
+export default function PDPAConsentModal(props: PDPAConsentModalProps) {
+  const visible = props.visible;
+  const onAccept = props.onAccept;
+  const onDecline = props.onDecline;
 
-  const handleConfirm = () => {
+  // Checkbox starts unchecked so the user must actively agree
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
+
+  // Reset the checkbox back to unchecked every time the modal opens
+  useEffect(() => {
+    if (visible) {
+      setAgreedToTerms(false);
+    }
+  }, [visible]);
+
+  function handleConfirm() {
     if (agreedToTerms) {
       onAccept();
     }
-  };
+  }
+
+  function handleToggleCheckbox() {
+    if (agreedToTerms) {
+      setAgreedToTerms(false);
+    } else {
+      setAgreedToTerms(true);
+    }
+  }
+
+  let checkboxStyle: any = styles.checkbox;
+  if (agreedToTerms) {
+    checkboxStyle = [styles.checkbox, styles.checkboxChecked];
+  }
 
   return (
     <Modal
@@ -98,10 +121,10 @@ export default function PDPAConsentModal({
           </View>
 
           <Pressable
-            onPress={() => setAgreedToTerms((prev) => !prev)}
+            onPress={handleToggleCheckbox}
             style={styles.checkboxRow}
           >
-            <View style={[styles.checkbox, agreedToTerms && styles.checkboxChecked]}>
+            <View style={checkboxStyle}>
               {agreedToTerms && (
                 <Ionicons name="checkmark" size={14} color="#FFFFFF" />
               )}

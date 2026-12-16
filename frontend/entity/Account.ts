@@ -152,11 +152,27 @@ export class Account {
     height: number,
     weight: number,
     profileId: string,
+    currentPassword?: string,
+    newPassword?: string,
   ): Promise<boolean> {
+    const payload: Record<string, unknown> = {
+      username,
+      email,
+      dob: toDateOnly(dob),
+      gender,
+      height,
+      weight,
+      profileId,
+    };
+    if (newPassword) {
+      payload.currentPassword = currentPassword;
+      payload.password = newPassword;
+    }
+
     const { ok } = await apiRequest(
       'PUT',
       `/accounts/${encodeURIComponent(accountId)}`,
-      { username, email, dob: toDateOnly(dob), gender, height, weight, profileId },
+      payload,
       [404, 409],
     );
     return ok;

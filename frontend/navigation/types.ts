@@ -1,5 +1,5 @@
 import { Account } from '../entity/Account';
-//import { Club, ClubChallengeMatch, ClubMember } from '../control/ClubController';
+import { Club as ControllerClub, ClubChallengeMatch, ClubMember } from '../control/ClubController';
 import { User } from '../entity/User';
 import { Profile } from '../entity/Profile';
 import { Club } from '../entity/Club';
@@ -20,6 +20,17 @@ export type AuthStackParamList = {
   SignUp: undefined;
   Home: { user?: User } | undefined;
   AdminDashBoard: { account?: Account } | undefined;
+  Profile: { user?: User } | undefined;
+  UpdateAccount: { user?: User } | undefined;
+  ClubDetail: { club: ControllerClub; mode?: 'details' | 'community' };
+  ClubMembers: { club: ControllerClub };
+  ClubChallengeDetail: { challenge: ClubChallengeMatch };
+  MemberProfile: {
+    clubId: string;
+    clubName: string;
+    member: ClubMember;
+    openChat?: boolean;
+  };
 };
 
 export type AdminStackParamList = {
@@ -45,13 +56,4 @@ export type AdminStackParamList = {
 
 };
 
-/*  Profile: { user?: User } | undefined;
-  ClubDetail: { club: Club };
-  ClubMembers: { club: Club };
-  ClubChallengeDetail: { challenge: ClubChallengeMatch };
-  MemberProfile: {
-    clubId: string;
-    clubName: string;
-    member: ClubMember;
-    openChat?: boolean;
-  };*/
+
