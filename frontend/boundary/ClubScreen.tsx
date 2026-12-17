@@ -186,6 +186,14 @@ export default function ClubScreen(props: ClubScreenProps) {
     }
   }
 
+  // Only show challenges involving clubs the user is currently in
+  const myClubNames = new Set(myClubs.map((c) => c.name.trim().toLowerCase()));
+  const myClubChallenges = clubChallenges.filter(
+    (ch) =>
+      myClubNames.has(ch.challengerClubName.trim().toLowerCase()) ||
+      myClubNames.has(ch.opponentClubName.trim().toLowerCase()),
+  );
+
   // Navigate to ClubMembersScreen
   function openClubMembers(club: Club) {
     const parentNav = navigation?.getParent?.();
@@ -416,8 +424,8 @@ export default function ClubScreen(props: ClubScreenProps) {
 
                   <Pressable
                     onPress={() => {
-                      if (clubChallenges.length > 0) {
-                        openChallengeDetail(clubChallenges[0]);
+                      if (myClubChallenges.length > 0) {
+                        openChallengeDetail(myClubChallenges[0]);
                       } else {
                         handleOpenChallengeModal();
                       }
@@ -445,7 +453,7 @@ export default function ClubScreen(props: ClubScreenProps) {
           </View>
         )}
 
-        {!normalizedQuery && (
+        {!normalizedQuery && myClubs.length > 0 && (myClubChallenges.length > 0 || isClubAdmin) && (
           <View style={styles.section}>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>Club Challenges</Text>
@@ -459,7 +467,7 @@ export default function ClubScreen(props: ClubScreenProps) {
               )}
             </View>
 
-            {clubChallenges.map((ch) => (
+            {myClubChallenges.map((ch) => (
               <Pressable
                 key={ch.id}
                 onPress={() => openChallengeDetail(ch)}

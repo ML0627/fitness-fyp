@@ -22,7 +22,7 @@ export interface ProfileViewData {
 export class ProfileController {
   // Format User data into labels ready to display on ProfileScreen
   getProfileData(user?: User): ProfileViewData {
-    let bmiVal = 22.5;
+    let bmiVal: number | null = null;
     if (user && user.bmi) {
       bmiVal = user.bmi;
     } else if (user && user.height && user.weight) {
@@ -30,14 +30,25 @@ export class ProfileController {
       bmiVal = Number((user.weight / (meters * meters)).toFixed(1));
     }
 
-    let bmiCategory = 'Normal Weight';
-    if (bmiVal < 18.5) {
-      bmiCategory = 'Underweight';
-    } else if (bmiVal >= 25 && bmiVal < 30) {
-      bmiCategory = 'Overweight';
-    } else if (bmiVal >= 30) {
-      bmiCategory = 'Obese';
+    let bmiCategory = '';
+    if (bmiVal !== null) {
+      if (bmiVal < 18.5) {
+        bmiCategory = 'Underweight';
+      } else if (bmiVal < 25) {
+        bmiCategory = 'Normal Weight';
+      } else if (bmiVal < 30) {
+        bmiCategory = 'Overweight';
+      } else {
+        bmiCategory = 'Obese';
+      }
     }
+
+    const genderLabels: Record<string, string> = {
+      male: 'Male',
+      female: 'Female',
+      other: 'Other',
+      prefer_not_to_say: 'Prefer not to say',
+    };
 
     const goalLabels: Record<string, string> = {
       weight_loss: 'Lose Weight',
@@ -54,53 +65,31 @@ export class ProfileController {
       very_active: 'Very Active',
     };
 
-    let genderText = 'Male';
-    if (user && user.gender) {
-      genderText = user.gender.charAt(0).toUpperCase() + user.gender.slice(1);
-    }
+    const genderText = user?.gender ? genderLabels[user.gender] || user.gender : 'Not set';
+    const ageText = user?.age ? user.age + ' yrs' : '—';
+    const heightText = user?.height ? user.height + ' cm' : '—';
+    const weightText = user?.weight ? user.weight + ' kg' : '—';
+    const goalText = user?.fitnessGoal ? goalLabels[user.fitnessGoal] || user.fitnessGoal : 'Not set';
+    const activityText = user?.activityLevel
+      ? activityLabels[user.activityLevel] || user.activityLevel
+      : 'Not set';
 
-    let ageText = '22 yrs';
-    if (user && user.age) {
-      ageText = user.age + ' yrs';
-    }
-
-    let heightText = '175 cm';
-    if (user && user.height) {
-      heightText = user.height + ' cm';
-    }
-
-    let weightText = '68 kg';
-    if (user && user.weight) {
-      weightText = user.weight + ' kg';
-    }
-
-    let goalText = 'Build Muscle';
-    if (user && user.fitnessGoal) {
-      goalText = goalLabels[user.fitnessGoal] || user.fitnessGoal;
-    }
-
-    let activityText = 'Moderately Active';
-    if (user && user.activityLevel) {
-      activityText = activityLabels[user.activityLevel] || user.activityLevel;
-    }
-
-    let pdpaDateText = 'Consent on record';
-    if (user && user.pdpaAcceptedAt) {
-      pdpaDateText = new Date(user.pdpaAcceptedAt).toLocaleDateString();
-    }
+    const pdpaDateText = user?.pdpaAcceptedAt
+      ? new Date(user.pdpaAcceptedAt).toLocaleDateString()
+      : 'Not recorded';
 
     return {
-      name: user?.name || 'Athlete',
-      email: user?.email || 'athlete@clubfit.com',
+      name: user?.name || '—',
+      email: user?.email || '—',
       gender: genderText,
       age: ageText,
       height: heightText,
       weight: weightText,
-      bmi: String(bmiVal),
+      bmi: bmiVal !== null ? String(bmiVal) : '—',
       bmiCategory: bmiCategory,
       fitnessGoal: goalText,
       activityLevel: activityText,
-      pdpaAccepted: user ? user.pdpaAccepted : true,
+      pdpaAccepted: user ? user.pdpaAccepted : false,
       pdpaDate: pdpaDateText,
       membershipTier: 'Standard Member',
     };

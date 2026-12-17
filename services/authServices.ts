@@ -167,3 +167,28 @@ export async function updateMyAccount(update: MyAccountUpdate): Promise<{ emailV
 
   return { emailVerificationSent };
 }
+
+export type FitnessProfileUpdate = {
+  gender: 'male' | 'female' | 'other' | 'prefer_not_to_say';
+  age: number;
+  height: number;
+  weight: number;
+  fitnessGoal: 'weight_loss' | 'build_muscle' | 'stay_fit' | 'improve_endurance' | 'increase_strength';
+  activityLevel: 'sedentary' | 'lightly_active' | 'moderately_active' | 'very_active';
+};
+
+export async function saveFitnessProfile(profile: FitnessProfileUpdate): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser) {
+    throw Object.assign(new Error('Not signed in'), { code: 'app/not-signed-in' });
+  }
+  await updateDoc(doc(db, 'users', fbUser.uid), {
+    gender: profile.gender,
+    age: profile.age,
+    height: profile.height,
+    weight: profile.weight,
+    fitnessGoal: profile.fitnessGoal,
+    activityLevel: profile.activityLevel,
+    updatedAt: serverTimestamp(),
+  });
+}

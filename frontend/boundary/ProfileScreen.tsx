@@ -204,7 +204,10 @@ export default function ProfileScreen(props: ProfileScreenProps) {
           <View style={styles.metricCard}>
             <Text style={styles.metricLabel}>Body Mass Index</Text>
             <Text style={styles.metricValue}>
-              {profile.bmi} <Text style={styles.bmiCategoryText}>({profile.bmiCategory})</Text>
+              {profile.bmi}
+              {profile.bmiCategory ? (
+                <Text style={styles.bmiCategoryText}> ({profile.bmiCategory})</Text>
+              ) : null}
             </Text>
           </View>
         </View>

@@ -71,38 +71,35 @@ export class CreateAccountController {
       errors.confirmPassword = 'Passwords do not match.';
     }
 
-    // 2. Check fitness profile values
-    if (!data.gender) {
-      errors.gender = 'Please select your gender.';
+    // 2. Check fitness profile values (optional at sign-up; collected in profile setup popup)
+    let ageNum: number | undefined;
+    if (data.age !== undefined && data.age.trim() !== '') {
+      const parsed = Number(data.age);
+      if (isNaN(parsed) || parsed < 13 || parsed > 100) {
+        errors.age = 'Enter a valid age between 13 and 100.';
+      } else {
+        ageNum = parsed;
+      }
     }
 
-    const ageNum = Number(data.age);
-    if (!data.age || isNaN(ageNum)) {
-      errors.age = 'Age is required.';
-    } else if (ageNum < 13 || ageNum > 100) {
-      errors.age = 'Enter a valid age between 13 and 100.';
+    let heightNum: number | undefined;
+    if (data.height !== undefined && data.height.trim() !== '') {
+      const parsed = Number(data.height);
+      if (isNaN(parsed) || parsed < 80 || parsed > 260) {
+        errors.height = 'Height must be between 80cm and 260cm.';
+      } else {
+        heightNum = parsed;
+      }
     }
 
-    const heightNum = Number(data.height);
-    if (!data.height || isNaN(heightNum)) {
-      errors.height = 'Height is required.';
-    } else if (heightNum < 80 || heightNum > 260) {
-      errors.height = 'Height must be between 80cm and 260cm.';
-    }
-
-    const weightNum = Number(data.weight);
-    if (!data.weight || isNaN(weightNum)) {
-      errors.weight = 'Weight is required.';
-    } else if (weightNum < 25 || weightNum > 350) {
-      errors.weight = 'Weight must be between 25kg and 350kg.';
-    }
-
-    if (!data.fitnessGoal) {
-      errors.fitnessGoal = 'Select a primary fitness goal.';
-    }
-
-    if (!data.activityLevel) {
-      errors.activityLevel = 'Select your current activity level.';
+    let weightNum: number | undefined;
+    if (data.weight !== undefined && data.weight.trim() !== '') {
+      const parsed = Number(data.weight);
+      if (isNaN(parsed) || parsed < 25 || parsed > 350) {
+        errors.weight = 'Weight must be between 25kg and 350kg.';
+      } else {
+        weightNum = parsed;
+      }
     }
 
     // 3. Check PDPA consent
@@ -147,17 +144,19 @@ export class CreateAccountController {
       return check;
     }
 
+    const profilePayload: Record<string, unknown> = {
+      name: check.user.name,
+      pdpaAcceptedAt: check.user.pdpaAcceptedAt,
+    };
+    if (check.user.gender !== undefined) profilePayload.gender = check.user.gender;
+    if (check.user.age !== undefined) profilePayload.age = check.user.age;
+    if (check.user.height !== undefined) profilePayload.height = check.user.height;
+    if (check.user.weight !== undefined) profilePayload.weight = check.user.weight;
+    if (check.user.fitnessGoal !== undefined) profilePayload.fitnessGoal = check.user.fitnessGoal;
+    if (check.user.activityLevel !== undefined) profilePayload.activityLevel = check.user.activityLevel;
+
     try {
-      const fbUser = await registerWithEmail(data.email, data.password, {
-        name: check.user.name,
-        gender: data.gender,
-        age: Number(data.age),
-        height: Number(data.height),
-        weight: Number(data.weight),
-        fitnessGoal: data.fitnessGoal,
-        activityLevel: data.activityLevel,
-        pdpaAcceptedAt: check.user.pdpaAcceptedAt,
-      });
+      const fbUser = await registerWithEmail(data.email, data.password, profilePayload);
 
       check.user.id = fbUser.uid;
       return { ok: true, user: check.user };

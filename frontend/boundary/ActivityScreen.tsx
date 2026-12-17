@@ -78,7 +78,7 @@ export default function ActivityScreen() {
             </View>
             <View style={styles.streakBadge}>
               <Ionicons name="flame" size={14} color="#F04438" />
-              <Text style={styles.streakBadgeText}>5-Day Streak</Text>
+              <Text style={styles.streakBadgeText}>0-Day Streak</Text>
             </View>
           </View>
 

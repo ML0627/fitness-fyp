@@ -2,6 +2,7 @@
 // Opened from: MainTabNavigator ("Record" tab) or HomeScreen recommended workout
 // Controller used: RecordController.ts
 import { Ionicons } from '@expo/vector-icons';
+import * as Location from 'expo-location';
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -17,8 +18,22 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RecordController, WorkoutTypeOption } from '../control/RecordController';
 import { colors } from '../theme/colors';
+import LiveMapView, { LatLng } from './components/LiveMapView';
 
 const recordController = new RecordController();
+
+function distanceKmBetween(a: LatLng, b: LatLng): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(b.latitude - a.latitude);
+  const dLon = toRad(b.longitude - a.longitude);
+  const sinLat = Math.sin(dLat / 2);
+  const sinLon = Math.sin(dLon / 2);
+  const h =
+    sinLat * sinLat +
+    Math.cos(toRad(a.latitude)) * Math.cos(toRad(b.latitude)) * sinLon * sinLon;
+  return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
 
 export default function RecordScreen() {
   const workoutTypes = recordController.getWorkoutTypes();
@@ -29,9 +44,49 @@ export default function RecordScreen() {
   const [timerSeconds, setTimerSeconds] = useState(0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // Live GPS & Route State
+  const [permissionStatus, setPermissionStatus] = useState<'loading' | 'granted' | 'denied'>('loading');
+  const [currentLocation, setCurrentLocation] = useState<LatLng | null>(null);
+  const [routeCoords, setRouteCoords] = useState<LatLng[]>([]);
+  const [distanceKm, setDistanceKm] = useState(0);
+  const locationSubRef = useRef<Location.LocationSubscription | null>(null);
+
   // Manual Log State
   const [manualDuration, setManualDuration] = useState('30');
   const [manualNotes, setManualNotes] = useState('');
+
+  async function initLocation() {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        setPermissionStatus('denied');
+        return;
+      }
+      setPermissionStatus('granted');
+
+      const lastKnown = await Location.getLastKnownPositionAsync();
+      if (lastKnown) {
+        setCurrentLocation({
+          latitude: lastKnown.coords.latitude,
+          longitude: lastKnown.coords.longitude,
+        });
+      }
+
+      const fresh = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      setCurrentLocation({
+        latitude: fresh.coords.latitude,
+        longitude: fresh.coords.longitude,
+      });
+    } catch {
+      setPermissionStatus('denied');
+    }
+  }
+
+  useEffect(() => {
+    initLocation();
+  }, []);
 
   useEffect(() => {
     if (isTimerRunning) {
@@ -45,6 +100,58 @@ export default function RecordScreen() {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
   }, [isTimerRunning]);
+
+  // Watch GPS position while a workout is actively running
+  useEffect(() => {
+    let cancelled = false;
+
+    async function startWatching() {
+      if (!isTimerRunning || permissionStatus !== 'granted') return;
+      try {
+        const sub = await Location.watchPositionAsync(
+          {
+            accuracy: Location.Accuracy.BestForNavigation,
+            timeInterval: 2000,
+            distanceInterval: 3,
+          },
+          (pos) => {
+            if (cancelled) return;
+            const point: LatLng = {
+              latitude: pos.coords.latitude,
+              longitude: pos.coords.longitude,
+            };
+            setCurrentLocation(point);
+            setRouteCoords((prev) => {
+              if (prev.length > 0) {
+                const delta = distanceKmBetween(prev[prev.length - 1], point);
+                if (delta > 0.001 && delta < 0.5) {
+                  setDistanceKm((d) => d + delta);
+                }
+              }
+              return [...prev, point];
+            });
+          },
+        );
+        if (cancelled) {
+          sub.remove();
+        } else {
+          locationSubRef.current = sub;
+        }
+      } catch {
+        // Ignore transient GPS watch errors
+      }
+    }
+
+    startWatching();
+
+    return () => {
+      cancelled = true;
+      if (locationSubRef.current) {
+        locationSubRef.current.remove();
+        locationSubRef.current = null;
+      }
+    };
+  }, [isTimerRunning, permissionStatus]);
 
   // Turn total seconds into MM:SS or HH:MM:SS text
   function formatTimer(totalSec: number) {
@@ -75,6 +182,8 @@ export default function RecordScreen() {
   function handleResetTimer() {
     setIsTimerRunning(false);
     setTimerSeconds(0);
+    setRouteCoords([]);
+    setDistanceKm(0);
   }
 
   // Save the live timed workout via RecordController.saveRecord()
@@ -89,13 +198,22 @@ export default function RecordScreen() {
       type: selectedType.name,
       durationMinutes: mins,
       caloriesBurned: liveCalories,
-      notes: 'Live tracked session with ' + selectedType.name,
+      notes:
+        'Live tracked session with ' +
+        selectedType.name +
+        (distanceKm > 0 ? ' (' + distanceKm.toFixed(2) + ' km)' : ''),
     });
 
     if (result.ok) {
       Alert.alert(
         'Workout Saved! 🏆',
-        result.message + '\nBurned approx ' + liveCalories + ' kcal in ' + mins + ' mins.',
+        result.message +
+          '\nBurned approx ' +
+          liveCalories +
+          ' kcal in ' +
+          mins +
+          ' mins' +
+          (distanceKm > 0 ? ' · ' + distanceKm.toFixed(2) + ' km.' : '.'),
       );
       handleResetTimer();
     }
@@ -179,6 +297,15 @@ export default function RecordScreen() {
             })}
           </ScrollView>
 
+          {/* Live GPS Map */}
+          <LiveMapView
+            currentLocation={currentLocation}
+            routeCoords={routeCoords}
+            permissionStatus={permissionStatus}
+            isTracking={isTimerRunning}
+            onRequestPermission={initLocation}
+          />
+
           {/* Live Tracker Card */}
           <View style={styles.timerCard}>
             <View style={styles.timerHeader}>
@@ -205,9 +332,9 @@ export default function RecordScreen() {
               <View style={styles.liveMetricDivider} />
 
               <View style={styles.liveMetric}>
-                <Ionicons name="heart" size={18} color="#D92D20" />
-                <Text style={styles.liveMetricVal}>{isTimerRunning ? '138' : '—'}</Text>
-                <Text style={styles.liveMetricLabel}>avg bpm</Text>
+                <Ionicons name="navigate" size={18} color="#175CD3" />
+                <Text style={styles.liveMetricVal}>{distanceKm.toFixed(2)}</Text>
+                <Text style={styles.liveMetricLabel}>km</Text>
               </View>
 
               <View style={styles.liveMetricDivider} />

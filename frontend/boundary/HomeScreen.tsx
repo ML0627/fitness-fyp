@@ -2,6 +2,7 @@
 // Controller used: HomeController.ts
 // Navigates to: ProfileScreen (top-left avatar), Record tab (recommended workout), WelcomeScreen (logout)
 import { Ionicons } from '@expo/vector-icons';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -11,10 +12,11 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { logout } from '../../services/authServices';
+import { FitnessProfileUpdate, logout } from '../../services/authServices';
 import { HomeController } from '../control/HomeController';
 import { User } from '../entity/User';
 import { colors } from '../theme/colors';
+import ProfileSetupModal from './components/ProfileSetupModal';
 
 interface HomeScreenProps {
   navigation?: any;
@@ -30,9 +32,56 @@ const homeController = new HomeController();
 export default function HomeScreen(props: HomeScreenProps) {
   const navigation = props.navigation;
   const route = props.route;
-  const user = route?.params?.user;
-  const userName = user?.name || 'Athlete';
-  const userEmail = user?.email || 'athlete@clubfit.com';
+  const [user, setUser] = useState<User | undefined>(route?.params?.user);
+  const [setupVisible, setSetupVisible] = useState(false);
+  const [promptedUserId, setPromptedUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setUser(route?.params?.user);
+  }, [route?.params?.user]);
+
+  const isProfileIncomplete = Boolean(
+    user?.id &&
+      (!user.gender ||
+        !user.age ||
+        !user.height ||
+        !user.weight ||
+        !user.fitnessGoal ||
+        !user.activityLevel),
+  );
+
+  // Automatically prompt newly registered users to fill in their fitness profile
+  useEffect(() => {
+    if (isProfileIncomplete && user?.id && promptedUserId !== user.id) {
+      setPromptedUserId(user.id);
+      setSetupVisible(true);
+    }
+  }, [isProfileIncomplete, user?.id, promptedUserId]);
+
+  function handleProfileSaved(profile: FitnessProfileUpdate) {
+    if (user) {
+      setUser(
+        new User({
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          gender: profile.gender,
+          age: profile.age,
+          height: profile.height,
+          weight: profile.weight,
+          fitnessGoal: profile.fitnessGoal,
+          activityLevel: profile.activityLevel,
+          pdpaAccepted: user.pdpaAccepted,
+          pdpaAcceptedAt: user.pdpaAcceptedAt,
+          authProvider: user.authProvider,
+        }),
+      );
+    }
+    setSetupVisible(false);
+  }
+
+  const userName = user?.name || '—';
+  const userEmail = user?.email || '—';
 
   // Load daily stats and recommended workouts from HomeController.ts
   const dailyStats = homeController.getDailyStats(user);
@@ -53,12 +102,12 @@ export default function HomeScreen(props: HomeScreenProps) {
     very_active: 'Very Active',
   };
 
-  let displayGoal = 'General Fitness';
+  let displayGoal = 'Not set';
   if (user && user.fitnessGoal) {
     displayGoal = goalLabels[user.fitnessGoal] || user.fitnessGoal;
   }
 
-  let displayActivity = 'Active';
+  let displayActivity = 'Not set';
   if (user && user.activityLevel) {
     displayActivity = activityLabels[user.activityLevel] || user.activityLevel;
   }
@@ -196,6 +245,16 @@ export default function HomeScreen(props: HomeScreenProps) {
               </Text>
             </View>
           ) : null}
+
+          {isProfileIncomplete ? (
+            <Pressable
+              style={styles.completeProfileBtn}
+              onPress={() => setSetupVisible(true)}
+            >
+              <Ionicons name="person-add-outline" size={16} color="#FFFFFF" />
+              <Text style={styles.completeProfileBtnText}>Complete Your Profile</Text>
+            </Pressable>
+          ) : null}
         </View>
 
         {/* Daily Stats Overview */}
@@ -331,6 +390,13 @@ export default function HomeScreen(props: HomeScreenProps) {
           })}
         </View>
       </ScrollView>
+
+      <ProfileSetupModal
+        visible={setupVisible}
+        user={user}
+        onSaved={handleProfileSaved}
+        onSkip={() => setSetupVisible(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -339,6 +405,22 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  completeProfileBtn: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: colors.primary,
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  completeProfileBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
   },
   header: {
     flexDirection: 'row',

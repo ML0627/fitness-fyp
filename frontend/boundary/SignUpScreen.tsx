@@ -60,12 +60,6 @@ export default function SignUpScreen(props: Props) {
       email: email,
       password: password,
       confirmPassword: confirmPassword,
-      gender: 'prefer_not_to_say',
-      age: '25',
-      height: '170',
-      weight: '65',
-      fitnessGoal: 'stay_fit',
-      activityLevel: 'moderately_active',
       pdpaAccepted: true,
     };
 
