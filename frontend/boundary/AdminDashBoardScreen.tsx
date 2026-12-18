@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { logout } from '../../services/authServices';
+import { LogoutController } from '../control/LogoutController';
 import { Account } from '../entity/Account';
 
 interface AdminDashboardScreenProps {
@@ -20,6 +20,8 @@ interface AdminDashboardScreenProps {
     };
   };
 }
+
+const logoutController = new LogoutController();
 
 export default function AdminDashboardScreen({
   navigation,
@@ -37,9 +39,8 @@ export default function AdminDashboardScreen({
           text: 'Log Out',
           style: 'destructive',
           onPress: async () => {
-            try {
-              await logout();
-            } catch {
+            const ok = await logoutController.logout(adminAccount?.accountId);
+            if (!ok) {
               Alert.alert('Log Out Failed', 'Please try again.');
               return;
             }

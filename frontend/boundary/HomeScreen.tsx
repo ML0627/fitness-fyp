@@ -12,8 +12,9 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { FitnessProfileUpdate, logout } from '../../services/authServices';
+import { FitnessProfileUpdate } from '../../services/authServices';
 import { HomeController } from '../control/HomeController';
+import { LogoutController } from '../control/LogoutController';
 import { Account } from '../entity/Account';
 import { colors } from '../theme/colors';
 import ProfileSetupModal from './components/ProfileSetupModal';
@@ -28,6 +29,7 @@ interface HomeScreenProps {
 }
 
 const homeController = new HomeController();
+const logoutController = new LogoutController();
 
 export default function HomeScreen(props: HomeScreenProps) {
   const navigation = props.navigation;
@@ -129,9 +131,8 @@ export default function HomeScreen(props: HomeScreenProps) {
           text: 'Log Out',
           style: 'destructive',
           onPress: async () => {
-            try {
-              await logout();
-            } catch {
+            const ok = await logoutController.logout(user?.accountId);
+            if (!ok) {
               Alert.alert('Log Out Failed', 'Please try again.');
               return;
             }

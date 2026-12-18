@@ -15,6 +15,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LogoutController } from '../control/LogoutController';
 import { ProfileController } from '../control/ProfileController';
 import { Account } from '../entity/Account';
 import { colors } from '../theme/colors';
@@ -29,6 +30,7 @@ interface ProfileScreenProps {
 }
 
 const profileController = new ProfileController();
+const logoutController = new LogoutController();
 
 export default function ProfileScreen(props: ProfileScreenProps) {
   const navigation = props.navigation;
@@ -120,7 +122,13 @@ export default function ProfileScreen(props: ProfileScreenProps) {
         {
           text: 'Log Out',
           style: 'destructive',
-          onPress: () => {
+          onPress: async () => {
+            const ok = await logoutController.logout(user?.accountId);
+            if (!ok) {
+              Alert.alert('Log Out Failed', 'Please try again.');
+              return;
+            }
+
             if (navigation?.reset) {
               navigation.reset({
                 index: 0,
