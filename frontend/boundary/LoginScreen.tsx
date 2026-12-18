@@ -1,6 +1,6 @@
 // Boundary Screen for Use Case #20: Log In (Registered User)
 // Opened from: WelcomeScreen.tsx ("Sign In") or SignUpScreen.tsx ("Log In")
-// Controller used: LoginController.ts (returns User entity)
+// Controller used: LoginController.ts (returns Account entity)
 // Navigates to: Home (MainTabNavigator) on success, SignUpScreen on "Sign Up"
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';

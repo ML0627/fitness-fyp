@@ -1,7 +1,7 @@
 // Controller for Use Case #43: Create Account (Guest User)
 // Called by: SignUpScreen.tsx
-// Entity used: User.ts
-import { ActivityLevel, FitnessGoal, Gender, User } from '../entity/User';
+// Entity used: Account.ts
+import { Account, ActivityLevel, FitnessGoal, Gender } from '../entity/Account';
 import { authErrorMessage, registerWithEmail } from '../../services/authServices';
 
 export type CreateAccountFormData = {
@@ -34,7 +34,7 @@ export type CreateAccountErrors = {
 };
 
 export type CreateAccountResult =
-  | { ok: true; user: User }
+  | { ok: true; user: Account }
   | { ok: false; errors: CreateAccountErrors };
 
 export class CreateAccountController {
@@ -112,9 +112,7 @@ export class CreateAccountController {
       return { ok: false, errors: errors };
     }
 
-    const user = new User({
-      email: trimmedEmail,
-      name: trimmedName,
+    const user = Account.createAccount(trimmedName, trimmedEmail, password, {
       gender: data.gender,
       age: ageNum,
       height: heightNum,
@@ -127,7 +125,7 @@ export class CreateAccountController {
     });
 
     console.log('Account registered successfully with PDPA consent', {
-      name: user.name,
+      name: user.username,
       email: user.email,
       bmi: user.bmi,
       pdpaAcceptedAt: user.pdpaAcceptedAt,
@@ -145,7 +143,7 @@ export class CreateAccountController {
     }
 
     const profilePayload: Record<string, unknown> = {
-      name: check.user.name,
+      name: check.user.username,
       pdpaAcceptedAt: check.user.pdpaAcceptedAt,
     };
     if (check.user.gender !== undefined) profilePayload.gender = check.user.gender;
@@ -158,7 +156,7 @@ export class CreateAccountController {
     try {
       const fbUser = await registerWithEmail(data.email, data.password, profilePayload);
 
-      check.user.id = fbUser.uid;
+      check.user.accountId = fbUser.uid;
       return { ok: true, user: check.user };
     } catch (err: unknown) {
       const message = authErrorMessage(err);

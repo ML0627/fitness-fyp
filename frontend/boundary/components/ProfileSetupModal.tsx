@@ -15,13 +15,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FitnessProfileUpdate, saveFitnessProfile } from '../../../services/authServices';
-import { ActivityLevel, FitnessGoal, Gender, User } from '../../entity/User';
+import { Account, ActivityLevel, FitnessGoal, Gender, toProfileGender } from '../../entity/Account';
 import { colors } from '../../theme/colors';
 import PrimaryButton from './PrimaryButton';
 
 interface ProfileSetupModalProps {
   visible: boolean;
-  user?: User;
+  user?: Account;
   onSaved: (profile: FitnessProfileUpdate) => void;
   onSkip: () => void;
 }
@@ -54,7 +54,7 @@ export default function ProfileSetupModal({
   onSaved,
   onSkip,
 }: ProfileSetupModalProps) {
-  const [gender, setGender] = useState<Gender | undefined>(user?.gender);
+  const [gender, setGender] = useState<Gender | undefined>(toProfileGender(user?.gender));
   const [age, setAge] = useState(user?.age ? String(user.age) : '');
   const [height, setHeight] = useState(user?.height ? String(user.height) : '');
   const [weight, setWeight] = useState(user?.weight ? String(user.weight) : '');
@@ -65,7 +65,7 @@ export default function ProfileSetupModal({
 
   useEffect(() => {
     if (visible) {
-      setGender(user?.gender);
+      setGender(toProfileGender(user?.gender));
       setAge(user?.age ? String(user.age) : '');
       setHeight(user?.height ? String(user.height) : '');
       setWeight(user?.weight ? String(user.weight) : '');

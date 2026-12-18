@@ -1,8 +1,8 @@
 // Controller for Use Case #20: Log In (Registered User)
 // Called by: LoginScreen.tsx
-// Entity used: User.ts
+// Entity used: Account.ts
 import { authErrorMessage, loadSession, loginWithEmail, logout } from '../../services/authServices';
-import { User } from '../entity/User';
+import { Account } from '../entity/Account';
 
 export type LoginErrors = {
   email?: string;
@@ -11,7 +11,7 @@ export type LoginErrors = {
 };
 
 export type LoginResult =
-  | { ok: true; user: User; isAdmin: boolean }
+  | { ok: true; user: Account; isAdmin: boolean }
   | { ok: false; errors: LoginErrors };
 
 export class LoginController {
@@ -67,9 +67,10 @@ export class LoginController {
   // Sign in with Google (still simulated for frontend demo)
   async loginWithGoogle(): Promise<LoginResult> {
     try {
-      const simulatedGoogleUser = new User({
+      const simulatedGoogleUser = new Account({
         email: 'athlete.user@gmail.com',
-        name: 'Google Athlete',
+        username: 'Google Athlete',
+        isLoggedIn: true,
         authProvider: 'google',
         pdpaAccepted: true,
         pdpaAcceptedAt: new Date().toISOString(),

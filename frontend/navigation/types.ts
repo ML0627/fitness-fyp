@@ -1,12 +1,11 @@
 import { Account } from '../entity/Account';
 import { Club as ControllerClub, ClubChallengeMatch, ClubMember } from '../control/ClubController';
-import { User } from '../entity/User';
 import { Profile } from '../entity/Profile';
 import { Club } from '../entity/Club';
 import { ClubMembership } from '../entity/ClubMembership';
 
 export type MainTabParamList = {
-  Home: { user?: User } | undefined;
+  Home: { user?: Account } | undefined;
   Club: undefined;
   Record: { routine?: string } | undefined;
   Schedule: undefined;
@@ -18,10 +17,10 @@ export type AuthStackParamList = {
   AuthChoice: undefined;
   Login: undefined;
   SignUp: undefined;
-  Home: { user?: User } | undefined;
+  Home: { user?: Account } | undefined;
   AdminDashBoard: { account?: Account } | undefined;
-  Profile: { user?: User } | undefined;
-  UpdateAccount: { user?: User } | undefined;
+  Profile: { user?: Account } | undefined;
+  UpdateAccount: { user?: Account } | undefined;
   ClubDetail: { club: ControllerClub; mode?: 'details' | 'community' };
   ClubMembers: { club: ControllerClub };
   ClubChallengeDetail: { challenge: ClubChallengeMatch };

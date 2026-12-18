@@ -16,14 +16,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProfileController } from '../control/ProfileController';
-import { User } from '../entity/User';
+import { Account } from '../entity/Account';
 import { colors } from '../theme/colors';
 
 interface ProfileScreenProps {
   navigation?: any;
   route?: {
     params?: {
-      user?: User;
+      user?: Account;
     };
   };
 }

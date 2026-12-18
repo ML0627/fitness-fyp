@@ -3,7 +3,6 @@
 
 import { authErrorMessage, updateMyAccount } from '../../services/authServices';
 import { Account, AccountGender } from '../entity/Account';
-import { User } from '../entity/User';
 
 export type UpdateAccountFormData = {
   username: string;
@@ -26,7 +25,7 @@ export type UpdateAccountErrors = {
 };
 
 export type UpdateMyAccountResult =
-  | { ok: true; user: User; message: string }
+  | { ok: true; user: Account; message: string }
   | { ok: false; errors: UpdateAccountErrors; general?: string };
 
 export class UpdateAccountController {
@@ -126,7 +125,7 @@ export class UpdateAccountController {
   // Member updates their OWN account (UpdateAccountScreen).
   // Validates, then updates Firebase Auth (name / email / password) and the Firestore profile.
   // The existing updateAccount() above is still used by the admin screens.
-  async updateMyAccount(user: User, data: UpdateAccountFormData): Promise<UpdateMyAccountResult> {
+  async updateMyAccount(user: Account, data: UpdateAccountFormData): Promise<UpdateMyAccountResult> {
     const errors = this.validate(data);
     if (Object.keys(errors).length > 0) {
       return { ok: false, errors: errors };
@@ -149,11 +148,14 @@ export class UpdateAccountController {
         newPassword: data.newPassword || undefined,
       });
 
-      const updatedUser = new User({
-        id: user.id,
+      const updatedUser = new Account({
+        accountId: user.accountId,
         // If a verification link was sent, the email has not changed yet
         email: outcome.emailVerificationSent ? user.email : email,
-        name: name,
+        username: name,
+        isLoggedIn: user.isLoggedIn,
+        isSuspended: user.isSuspended,
+        isProfilePrivate: user.isProfilePrivate,
         gender: user.gender,
         age: user.age,
         height: height,

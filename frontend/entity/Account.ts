@@ -1,21 +1,61 @@
 import { apiRequest, setAuthToken, toDateOnly, fromDateOnly } from '../api';
 
-// char in the class diagram: M = male, F = female, O = other
+// char in the Admin class diagram: M = male, F = female, O = other
 export type AccountGender = 'M' | 'F' | 'O';
 
+// Detailed gender values stored in Firestore / ProfileSetupModal
+export type Gender = 'male' | 'female' | 'other' | 'prefer_not_to_say';
+
+export type AnyGender = AccountGender | Gender;
+
+export type FitnessGoal =
+  | 'weight_loss'
+  | 'build_muscle'
+  | 'stay_fit'
+  | 'improve_endurance'
+  | 'increase_strength';
+
+export type ActivityLevel =
+  | 'sedentary'
+  | 'lightly_active'
+  | 'moderately_active'
+  | 'very_active';
+
+export function toAccountGender(g?: AnyGender): AccountGender {
+  if (g === 'M' || g === 'male') return 'M';
+  if (g === 'F' || g === 'female') return 'F';
+  return 'O';
+}
+
+export function toProfileGender(g?: AnyGender): Gender | undefined {
+  if (!g) return undefined;
+  if (g === 'M') return 'male';
+  if (g === 'F') return 'female';
+  if (g === 'O') return 'other';
+  return g;
+}
+
 export interface AccountParams {
-  accountId: string;
-  username: string;
+  accountId?: string;
+  username?: string;
   email: string;
-  passwordHash: string;
-  dob: Date;
+  passwordHash?: string;
+  dob?: Date;
   createdOn?: Date;
   isSuspended?: boolean;
+  isLoggedIn?: boolean;
+  isProfilePrivate?: boolean;
   emailVerified?: boolean;
-  profileId: string;
-  gender?: AccountGender;
-  height?: number;
-  weight?: number;
+  profileId?: string;
+  gender?: AnyGender;
+  age?: number;
+  height?: number; // in cm
+  weight?: number; // in kg
+  fitnessGoal?: FitnessGoal;
+  activityLevel?: ActivityLevel;
+  pdpaAccepted?: boolean;
+  pdpaAcceptedAt?: string;
+  authProvider?: 'email' | 'google';
 }
 
 // JSON shape returned by the Flask API (never includes the password / hash)
@@ -33,36 +73,62 @@ export interface AccountJson {
   weight?: number;
 }
 
+// Unified Account entity for System Admin, Registered User, Club Member, and Guest BCE diagrams
 export class Account {
   accountId: string;
   username: string;
   email: string;
   passwordHash: string;
-  dob: Date;
+  dob?: Date;
   createdOn: Date;
   isSuspended: boolean;
+  isLoggedIn: boolean;
+  isProfilePrivate: boolean;
   emailVerified: boolean;
   profileId: string;
-  gender?: AccountGender;
+  gender?: AnyGender;
+  private _age?: number;
   height?: number;
   weight?: number;
+  fitnessGoal?: FitnessGoal;
+  activityLevel?: ActivityLevel;
+  pdpaAccepted: boolean;
+  pdpaAcceptedAt?: string;
+  authProvider: 'email' | 'google';
 
   constructor(params: AccountParams) {
-    this.accountId = params.accountId;
-    this.username = params.username;
+    this.accountId =
+      params.accountId ||
+      'usr_' + params.email.toLowerCase().replace(/[^a-z0-9]/g, '');
+    this.username = params.username || params.email.split('@')[0];
     this.email = params.email;
-    this.passwordHash = params.passwordHash;
+    this.passwordHash = params.passwordHash ?? '';
     this.dob = params.dob;
     this.createdOn = params.createdOn ?? new Date();
     this.isSuspended = params.isSuspended ?? false;
+    this.isLoggedIn = params.isLoggedIn ?? false;
+    this.isProfilePrivate = params.isProfilePrivate ?? false;
     this.emailVerified = params.emailVerified ?? false;
-    this.profileId = params.profileId;
+    this.profileId = params.profileId ?? '';
     this.gender = params.gender;
+    this._age = params.age;
     this.height = params.height;
     this.weight = params.weight;
+    this.fitnessGoal = params.fitnessGoal;
+    this.activityLevel = params.activityLevel;
+    this.pdpaAccepted = Boolean(params.pdpaAccepted);
+    this.pdpaAcceptedAt = params.pdpaAcceptedAt;
+    this.authProvider = params.authProvider ?? 'email';
   }
 
-  get age(): number {
+  // ISO date string matching BCE #43 (-createdDate : string)
+  get createdDate(): string {
+    return this.createdOn.toISOString();
+  }
+
+  get age(): number | undefined {
+    if (this._age !== undefined) return this._age;
+    if (!this.dob) return undefined;
     const today = new Date();
     let age = today.getFullYear() - this.dob.getFullYear();
     const hasHadBirthday =
@@ -80,7 +146,7 @@ export class Account {
     return Math.round(value * 10) / 10;
   }
 
-  // POST /accounts  ->  201 created | 409 username/email already exists
+  // BCE #3: POST /accounts -> 201 created | 409 username/email already exists
   // The plain password goes over HTTPS; Flask hashes it before saving.
   static async registerAccount(
     username: string,
@@ -105,7 +171,22 @@ export class Account {
     return ok;
   }
 
-  // POST /auth/login  { email, password }  ->  200 { token, account: AccountJson } | 401 wrong credentials
+  // BCE #43: Create a new Account instance (used by Guest Sign Up)
+  static createAccount(
+    username: string,
+    email: string,
+    _password: string,
+    extra: Partial<Omit<AccountParams, 'username' | 'email'>> = {},
+  ): Account {
+    return new Account({
+      ...extra,
+      username,
+      email,
+      isLoggedIn: true,
+    });
+  }
+
+  // BCE #1 & #20: POST /auth/login { email, password } -> 200 { token, account: AccountJson } | 401
   // Stores the token so later requests are authenticated. Returns null on wrong credentials.
   static async login(
     email: string,
@@ -119,10 +200,18 @@ export class Account {
     );
     if (!ok || !data) return null;
     setAuthToken(data.token);
-    return { account: accountFromJson(data.account), token: data.token };
+    const account = accountFromJson(data.account);
+    account.isLoggedIn = true;
+    return { account, token: data.token };
   }
 
-  // GET /accounts?keywords=...  ->  200 [AccountJson]
+  // BCE #21: Clear auth session token for the logged-in account
+  static async logout(_accountId: string): Promise<boolean> {
+    setAuthToken(null);
+    return true;
+  }
+
+  // BCE #4: GET /accounts?keywords=... -> 200 [AccountJson]
   static async searchAccount(keywords: string): Promise<Account[]> {
     const { data } = await apiRequest<AccountJson[]>(
       'GET',
@@ -131,7 +220,12 @@ export class Account {
     return (data ?? []).map(accountFromJson);
   }
 
-  // GET /accounts/<accountId>  ->  200 AccountJson | 404
+  // BCE #32: Search users by query -> List<Account>
+  static async findUsers(query: string): Promise<Account[]> {
+    return Account.searchAccount(query);
+  }
+
+  // BCE #6: GET /accounts/<accountId> -> 200 AccountJson | 404
   static async retrieveAccountById(accountId: string): Promise<Account | null> {
     const { ok, data } = await apiRequest<AccountJson>(
       'GET',
@@ -142,7 +236,15 @@ export class Account {
     return ok && data ? accountFromJson(data) : null;
   }
 
-  // PUT /accounts/<accountId>  ->  200 | 404 | 409 username/email taken by another account
+  // BCE #38: View a club member's Account profile
+  static async viewMemberProfile(
+    targetAccountId: string,
+    _clubId: string,
+  ): Promise<Account | null> {
+    return Account.retrieveAccountById(targetAccountId);
+  }
+
+  // BCE #5 & #22: PUT /accounts/<accountId> -> 200 | 404 | 409 username/email taken
   static async updateAccount(
     accountId: string,
     username: string,
@@ -178,7 +280,7 @@ export class Account {
     return ok;
   }
 
-  // POST /accounts/<accountId>/suspend  ->  200 | 404
+  // BCE #7: POST /accounts/<accountId>/suspend -> 200 | 404
   static async suspendAccount(accountId: string): Promise<boolean> {
     const { ok } = await apiRequest(
       'POST',
@@ -189,7 +291,7 @@ export class Account {
     return ok;
   }
 
-  // POST /accounts/<accountId>/activate  ->  200 | 404
+  // BCE #8: POST /accounts/<accountId>/activate -> 200 | 404
   static async activateAccount(accountId: string): Promise<boolean> {
     const { ok } = await apiRequest(
       'POST',

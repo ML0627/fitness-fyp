@@ -1,7 +1,7 @@
 // Boundary Screen for Use Case #22: Update Account (Registered User)
 // Opened from: ProfileScreen.tsx ("Edit" button)
 // Controller used: UpdateAccountController.ts (which calls Account.updateAccount in entity/Account.ts)
-// Returns to: ProfileScreen.tsx with the updated User object
+// Returns to: ProfileScreen.tsx with the updated Account object
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import {
@@ -19,30 +19,23 @@ import {
   UpdateAccountController,
   UpdateAccountErrors,
 } from '../control/UpdateAccountController';
-import { AccountGender } from '../entity/Account';
-import { User } from '../entity/User';
+import { Account, AccountGender, toAccountGender } from '../entity/Account';
 import { colors } from '../theme/colors';
 
 interface UpdateAccountScreenProps {
   navigation?: any;
   route?: {
     params?: {
-      user?: User;
+      user?: Account;
     };
   };
 }
 
 const updateAccountController = new UpdateAccountController();
 
-// Convert User gender ('male'/'female'/'other') to AccountGender ('M'/'F'/'O') for Account.ts
-function getGenderCode(gender?: User['gender']): AccountGender {
-  if (gender === 'male') {
-    return 'M';
-  }
-  if (gender === 'female') {
-    return 'F';
-  }
-  return 'O';
+// Normalize Account gender ('male'/'female'/'other' or 'M'/'F'/'O') to AccountGender ('M'/'F'/'O')
+function getGenderCode(gender?: Account['gender']): AccountGender {
+  return toAccountGender(gender);
 }
 
 // Estimate date of birth from age (defaults to 25 years old if age is not set)
@@ -69,7 +62,7 @@ export default function UpdateAccountScreen(props: UpdateAccountScreenProps) {
     startHeight = String(user.height);
   }
 
-  const [username, setUsername] = useState(user?.name || '');
+  const [username, setUsername] = useState(user?.username || '');
   const [email, setEmail] = useState(user?.email || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -88,8 +81,8 @@ export default function UpdateAccountScreen(props: UpdateAccountScreenProps) {
 
   // Step 1: Validate inputs (done inside UpdateAccountController.updateMyAccount)
   // Step 2: Update Firebase Auth + the Firestore profile
-  // Step 3: Go back to ProfileScreen with the updated User data
-  function goBackToProfile(updatedUser: User) {
+  // Step 3: Go back to ProfileScreen with the updated Account data
+  function goBackToProfile(updatedUser: Account) {
     setCurrentPassword('');
     setNewPassword('');
     setConfirmPassword('');

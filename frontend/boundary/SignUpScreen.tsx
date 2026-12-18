@@ -1,6 +1,6 @@
 // Boundary Screen for Use Case #43: Create Account (Guest User)
 // Opened from: WelcomeScreen.tsx ("Create Account") or LoginScreen.tsx
-// Controller used: CreateAccountController.ts (creates User entity in entity/User.ts)
+// Controller used: CreateAccountController.ts (creates Account entity in entity/Account.ts)
 // Modal used: components/PDPAConsentModal.tsx
 // Navigates to: Home (MainTabNavigator) on success, WelcomeScreen on PDPA decline
 import { Ionicons } from '@expo/vector-icons';

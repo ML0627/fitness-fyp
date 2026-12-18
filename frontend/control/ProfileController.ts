@@ -1,7 +1,7 @@
 // Controller for User Profile & Settings
 // Called by: ProfileScreen.tsx
-// Entity used: User.ts
-import { User } from '../entity/User';
+// Entity used: Account.ts
+import { Account } from '../entity/Account';
 
 export interface ProfileViewData {
   name: string;
@@ -21,7 +21,7 @@ export interface ProfileViewData {
 
 export class ProfileController {
   // Format User data into labels ready to display on ProfileScreen
-  getProfileData(user?: User): ProfileViewData {
+  getProfileData(user?: Account): ProfileViewData {
     let bmiVal: number | null = null;
     if (user && user.bmi) {
       bmiVal = user.bmi;
@@ -48,6 +48,9 @@ export class ProfileController {
       female: 'Female',
       other: 'Other',
       prefer_not_to_say: 'Prefer not to say',
+      M: 'Male',
+      F: 'Female',
+      O: 'Other',
     };
 
     const goalLabels: Record<string, string> = {
@@ -79,7 +82,7 @@ export class ProfileController {
       : 'Not recorded';
 
     return {
-      name: user?.name || '—',
+      name: user?.username || '—',
       email: user?.email || '—',
       gender: genderText,
       age: ageText,

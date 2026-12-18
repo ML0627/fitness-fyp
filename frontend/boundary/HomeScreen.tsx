@@ -14,7 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FitnessProfileUpdate, logout } from '../../services/authServices';
 import { HomeController } from '../control/HomeController';
-import { User } from '../entity/User';
+import { Account } from '../entity/Account';
 import { colors } from '../theme/colors';
 import ProfileSetupModal from './components/ProfileSetupModal';
 
@@ -22,7 +22,7 @@ interface HomeScreenProps {
   navigation?: any;
   route?: {
     params?: {
-      user?: User;
+      user?: Account;
     };
   };
 }
@@ -32,7 +32,7 @@ const homeController = new HomeController();
 export default function HomeScreen(props: HomeScreenProps) {
   const navigation = props.navigation;
   const route = props.route;
-  const [user, setUser] = useState<User | undefined>(route?.params?.user);
+  const [user, setUser] = useState<Account | undefined>(route?.params?.user);
   const [setupVisible, setSetupVisible] = useState(false);
   const [promptedUserId, setPromptedUserId] = useState<string | null>(null);
 
@@ -41,7 +41,7 @@ export default function HomeScreen(props: HomeScreenProps) {
   }, [route?.params?.user]);
 
   const isProfileIncomplete = Boolean(
-    user?.id &&
+    user?.accountId &&
       (!user.gender ||
         !user.age ||
         !user.height ||
@@ -52,19 +52,19 @@ export default function HomeScreen(props: HomeScreenProps) {
 
   // Automatically prompt newly registered users to fill in their fitness profile
   useEffect(() => {
-    if (isProfileIncomplete && user?.id && promptedUserId !== user.id) {
-      setPromptedUserId(user.id);
+    if (isProfileIncomplete && user?.accountId && promptedUserId !== user.accountId) {
+      setPromptedUserId(user.accountId);
       setSetupVisible(true);
     }
-  }, [isProfileIncomplete, user?.id, promptedUserId]);
+  }, [isProfileIncomplete, user?.accountId, promptedUserId]);
 
   function handleProfileSaved(profile: FitnessProfileUpdate) {
     if (user) {
       setUser(
-        new User({
-          id: user.id,
+        new Account({
+          accountId: user.accountId,
           email: user.email,
-          name: user.name,
+          username: user.username,
           gender: profile.gender,
           age: profile.age,
           height: profile.height,
@@ -74,13 +74,19 @@ export default function HomeScreen(props: HomeScreenProps) {
           pdpaAccepted: user.pdpaAccepted,
           pdpaAcceptedAt: user.pdpaAcceptedAt,
           authProvider: user.authProvider,
+          isLoggedIn: user.isLoggedIn,
+          isSuspended: user.isSuspended,
+          isProfilePrivate: user.isProfilePrivate,
+          profileId: user.profileId,
+          dob: user.dob,
+          createdOn: user.createdOn,
         }),
       );
     }
     setSetupVisible(false);
   }
 
-  const userName = user?.name || '—';
+  const userName = user?.username || '—';
   const userEmail = user?.email || '—';
 
   // Load daily stats and recommended workouts from HomeController.ts

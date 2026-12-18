@@ -1,7 +1,7 @@
 // Controller for Home Dashboard
 // Called by: HomeScreen.tsx
-// Entity used: User.ts
-import { User } from '../entity/User';
+// Entity used: Account.ts
+import { Account } from '../entity/Account';
 
 export interface DailyActivityStats {
   caloriesBurned: number;
@@ -25,7 +25,7 @@ export interface RecommendedWorkout {
 
 export class HomeController {
   // Get daily activity numbers for HomeScreen
-  getDailyStats(user?: User): DailyActivityStats {
+  getDailyStats(user?: Account): DailyActivityStats {
     const caloriesTarget = user && user.activityLevel === 'very_active' ? 900 : 800;
 
     return {
@@ -41,7 +41,7 @@ export class HomeController {
   }
 
   // Generates workout recommendations customized to user's fitness goal
-  getRecommendedWorkouts(_user?: User): RecommendedWorkout[] {
+  getRecommendedWorkouts(_user?: Account): RecommendedWorkout[] {
     return [];
   }
 }

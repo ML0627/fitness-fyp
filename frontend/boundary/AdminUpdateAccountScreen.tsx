@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { UpdateAccountController } from '../control/UpdateAccountController';
-import type { Account } from '../entity/Account';
+import { toAccountGender, type Account } from '../entity/Account';
 import { useProfileOptions } from '../hooks/useProfileOptions';
 
 interface AdminUpdateAccountScreenProps {
@@ -56,7 +56,9 @@ export default function AdminUpdateAccountScreen({
   const [yyyy, setYyyy] = useState(
     existingDob ? String(existingDob.getFullYear()) : '',
   );
-  const [gender, setGender] = useState<GenderValue>(existing?.gender ?? 'M');
+  const [gender, setGender] = useState<GenderValue>(
+    existing?.gender ? toAccountGender(existing.gender) : 'M',
+  );
   const [genderOpen, setGenderOpen] = useState(false);
   const [height, setHeight] = useState(
     existing?.height !== undefined ? String(existing.height) : '',

@@ -15,7 +15,7 @@ import {
   verifyBeforeUpdateEmail,
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
-import { User } from '../frontend/entity/User';
+import { Account } from '../frontend/entity/Account';
 import { auth, db } from './firebaseConfig';
 
 export function authErrorMessage(err: unknown): string {
@@ -77,7 +77,7 @@ export const logout = () => signOut(auth);
 export const resetPassword = (email: string) => sendPasswordResetEmail(auth, email.trim());
 
 export type SessionResult =
-  | { ok: true; user: User; isAdmin: boolean }
+  | { ok: true; user: Account; isAdmin: boolean }
   | { ok: false; reason: 'no_profile' | 'suspended' };
 
 // Load the signed-in user's profile document from Firestore (users/{uid})
@@ -92,10 +92,13 @@ export async function loadSession(fbUser: FirebaseUser): Promise<SessionResult> 
     updateDoc(doc(db, 'users', fbUser.uid), { email: fbUser.email }).catch(() => {});
   }
 
-  const user = new User({
-    id: fbUser.uid,
+  const user = new Account({
+    accountId: fbUser.uid,
     email: fbUser.email ?? d.email,
-    name: d.name ?? fbUser.displayName ?? undefined,
+    username: d.name ?? fbUser.displayName ?? undefined,
+    isLoggedIn: true,
+    isSuspended: Boolean(d.isSuspended),
+    isProfilePrivate: Boolean(d.isProfilePrivate),
     gender: d.gender,
     age: d.age,
     height: d.height,
