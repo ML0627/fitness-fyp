@@ -2,7 +2,8 @@
 // Controller used: HomeController.ts
 // Navigates to: ProfileScreen (top-left avatar), Record tab (recommended workout), WelcomeScreen (logout)
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Platform,
@@ -20,8 +21,11 @@ import {
 } from '../control/GuestController';
 import { HomeController } from '../control/HomeController';
 import { LogoutController } from '../control/LogoutController';
+import { sharedReceiveNotificationController } from '../control/ReceiveNotificationController';
 import { Account } from '../entity/Account';
+import { ReminderNotification } from '../entity/ReminderNotification';
 import { colors } from '../theme/colors';
+import { sharedReceiveNotificationBoundary } from './ReceiveNotification';
 import GuestSignUpModal from './components/GuestSignUpModal';
 import PrimaryButton from './components/PrimaryButton';
 import ProfileSetupModal from './components/ProfileSetupModal';
@@ -51,9 +55,33 @@ export default function HomeScreen(props: HomeScreenProps) {
   const [promptedUserId, setPromptedUserId] = useState<string | null>(null);
   const [guestModalFeature, setGuestModalFeature] =
     useState<GuestRestrictedFeature | null>(null);
+  const [dueReminders, setDueReminders] = useState<ReminderNotification[]>([]);
 
   const shouldAutoPromptSetup = !isGuest && Boolean(route?.params?.showProfileSetup);
   const guestTeaserFeatures = guestController.getHomeTeaserFeatures();
+  const accountId = user?.accountId || 'guest';
+
+  const loadDueReminders = useCallback(async () => {
+    const list = await sharedReceiveNotificationBoundary.viewReminders(accountId);
+    setDueReminders(list);
+  }, [accountId]);
+
+  useEffect(() => {
+    loadDueReminders();
+    const unsub = sharedReceiveNotificationController.subscribe(() => {
+      loadDueReminders();
+    });
+    return unsub;
+  }, [loadDueReminders]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadDueReminders();
+    }, [loadDueReminders]),
+  );
+
+  const topReminder = dueReminders[0];
+  const unreadReminderCount = dueReminders.filter((r) => !r.getIsRead()).length;
 
   function navigateToAuth(screen: 'SignUp' | 'Login') {
     setGuestModalFeature(null);
@@ -363,6 +391,69 @@ export default function HomeScreen(props: HomeScreenProps) {
               </Pressable>
             ) : null}
           </View>
+        )}
+
+        {/* Smart Reminder Alert Banner (from ReceiveNotification.viewReminders) */}
+        {topReminder && (
+          <Pressable
+            style={[
+              styles.smartBanner,
+              topReminder.severity === 'danger'
+                ? styles.smartBannerDanger
+                : topReminder.severity === 'warning'
+                ? styles.smartBannerWarn
+                : topReminder.severity === 'success'
+                ? styles.smartBannerOk
+                : styles.smartBannerInfo,
+            ]}
+            onPress={() => navigation?.navigate?.('Schedule')}
+          >
+            <View style={styles.smartBannerIconWrap}>
+              <Ionicons
+                name={
+                  topReminder.category === 'overworked'
+                    ? 'bed-outline'
+                    : topReminder.category === 'missed_session'
+                    ? 'time-outline'
+                    : topReminder.category === 'skipping_workout'
+                    ? 'alert-circle-outline'
+                    : topReminder.category === 'underperforming'
+                    ? 'trending-down-outline'
+                    : topReminder.category === 'goal_achieved'
+                    ? 'trophy-outline'
+                    : 'notifications-outline'
+                }
+                size={19}
+                color={
+                  topReminder.severity === 'danger'
+                    ? '#B42318'
+                    : topReminder.severity === 'warning'
+                    ? '#B54708'
+                    : topReminder.severity === 'success'
+                    ? '#027A48'
+                    : colors.primary
+                }
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={styles.smartBannerTopRow}>
+                <Text style={styles.smartBannerTitle} numberOfLines={1}>
+                  {topReminder.title}
+                </Text>
+                {unreadReminderCount > 0 && (
+                  <View style={styles.smartBannerCount}>
+                    <Text style={styles.smartBannerCountText}>
+                      {unreadReminderCount}
+                    </Text>
+                  </View>
+                )}
+              </View>
+              <Text style={styles.smartBannerMsg} numberOfLines={2}>
+                {topReminder.getMessage()}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </Pressable>
         )}
 
         {/* Daily Stats Overview */}
