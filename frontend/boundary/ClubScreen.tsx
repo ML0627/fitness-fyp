@@ -7,6 +7,7 @@ import { useCallback, useState } from 'react';
 import {
   Alert,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -30,6 +31,8 @@ import { LeaveClubController } from '../control/LeaveClubController';
 import { SearchCompetitorClubsController } from '../control/SearchCompetitorClubsController';
 import { Account } from '../entity/Account';
 import { colors } from '../theme/colors';
+import ChallengeSetupModal from './components/ChallengeSetupModal';
+import DeclineInviteModal from './components/DeclineInviteModal';
 import GuestSignUpModal from './components/GuestSignUpModal';
 import PrimaryButton from './components/PrimaryButton';
 
@@ -48,12 +51,6 @@ interface ClubScreenProps {
     };
   };
 }
-
-const METRIC_OPTIONS = [
-  { label: 'Total Distance (km)', defaultTarget: '0.50 km / member' },
-  { label: 'Active Minutes', defaultTarget: '15 min / member' },
-  { label: 'Workouts Completed', defaultTarget: '1.0 sessions / member' },
-];
 
 const CATEGORY_OPTIONS = [
   'Running',
@@ -96,12 +93,15 @@ export default function ClubScreen(props: ClubScreenProps) {
     }
   }
 
-  // Challenge modal inputs
+  // Challenge setup modal state
   const [showChallengeModal, setShowChallengeModal] = useState(false);
-  const [selectedOpponentId, setSelectedOpponentId] = useState<string>('');
-  const [challengeTitle, setChallengeTitle] = useState('');
-  const [selectedMetric, setSelectedMetric] = useState(METRIC_OPTIONS[0].label);
-  const [challengeTarget, setChallengeTarget] = useState(METRIC_OPTIONS[0].defaultTarget);
+  const [challengeOpponent, setChallengeOpponent] = useState<Club | undefined>(undefined);
+  const [declineTarget, setDeclineTarget] = useState<{
+    challengeId: string;
+    clubId: string;
+    clubName: string;
+    challengeTitle: string;
+  } | null>(null);
 
   // Create Club modal inputs
   const [showCreateClubModal, setShowCreateClubModal] = useState(false);
@@ -203,32 +203,32 @@ export default function ClubScreen(props: ClubScreenProps) {
     }
   }
 
-  // Other clubs that can be selected as an opponent in the Challenge modal
-  const opponentCandidates: Club[] = [];
-  const firstMyClubId = myClubs.length > 0 ? myClubs[0].id : '';
-  for (let i = 0; i < clubs.length; i++) {
-    if (clubs[i].id !== firstMyClubId) {
-      opponentCandidates.push(clubs[i]);
-    }
-  }
+  // Clubs where the current user is an Owner/Admin
+  const adminClubs = isGuest ? [] : sharedClubController.getAdminClubs();
+  const isClubAdmin = adminClubs.length > 0;
+  const adminClubIds = new Set(adminClubs.map((c) => c.id));
+  const myClubIds = new Set(myClubs.map((c) => c.id));
 
-  // Check if the current user is an Admin of any joined club
-  let isClubAdmin = false;
-  for (let i = 0; i < myClubs.length; i++) {
-    const members = myClubs[i].members;
-    for (let j = 0; j < members.length; j++) {
-      if (members[j].name.includes('You') && members[j].role === 'Admin') {
-        isClubAdmin = true;
+  // Pending invites addressed to any club the user admins
+  const incomingInvites: { challenge: ClubChallengeMatch; invitedClubId: string; invitedClubName: string }[] = [];
+  if (isClubAdmin) {
+    for (const ch of clubChallenges) {
+      if (ch.status !== 'pending' && ch.status !== 'active') continue;
+      for (const p of ch.participants) {
+        if (adminClubIds.has(p.clubId) && p.inviteStatus === 'pending') {
+          incomingInvites.push({
+            challenge: ch,
+            invitedClubId: p.clubId,
+            invitedClubName: p.clubName,
+          });
+        }
       }
     }
   }
 
   // Only show challenges involving clubs the user is currently in
-  const myClubNames = new Set(myClubs.map((c) => c.name.trim().toLowerCase()));
-  const myClubChallenges = clubChallenges.filter(
-    (ch) =>
-      myClubNames.has(ch.challengerClubName.trim().toLowerCase()) ||
-      myClubNames.has(ch.opponentClubName.trim().toLowerCase()),
+  const myClubChallenges = clubChallenges.filter((ch) =>
+    ch.participants.some((p) => myClubIds.has(p.clubId)),
   );
 
   // Navigate to ClubMembersScreen
@@ -261,7 +261,17 @@ export default function ClubScreen(props: ClubScreenProps) {
     }
   }
 
-  // Open the Challenge a Club popup
+  function notifyUser(title: string, message: string) {
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined') {
+        window.alert(`${title}\n\n${message}`);
+      }
+      return;
+    }
+    Alert.alert(title, message);
+  }
+
+  // Open the searchable Competition Setup modal (Admin only)
   function handleOpenChallengeModal(opponent?: Club) {
     if (isGuest) {
       setGuestModalFeature('challenge_club');
@@ -269,65 +279,53 @@ export default function ClubScreen(props: ClubScreenProps) {
     }
 
     if (myClubs.length === 0) {
-      Alert.alert('Join a Club First', 'You need to be in a club to challenge another club.');
+      notifyUser('Join a Club First', 'You need to be in a club to create or send a challenge.');
       return;
     }
 
-    let defaultOpponent = opponent;
-    if (!defaultOpponent && opponentCandidates.length > 0) {
-      defaultOpponent = opponentCandidates[0];
-    }
-
-    if (!defaultOpponent) {
-      Alert.alert('No Opponent Clubs', 'There are no other clubs available to challenge.');
+    if (!isClubAdmin) {
+      notifyUser(
+        'Club Admin Only',
+        'Only a club owner or admin can create competitions and send challenges.',
+      );
       return;
     }
 
-    setSelectedOpponentId(defaultOpponent.id);
-    setChallengeTitle('');
-    setSelectedMetric(METRIC_OPTIONS[0].label);
-    setChallengeTarget(METRIC_OPTIONS[0].defaultTarget);
+    setChallengeOpponent(opponent);
     setShowChallengeModal(true);
   }
 
-  // Save a new club challenge via ClubController
-  function handleCreateChallenge() {
-    const myClub = myClubs[0];
-    let opponent: Club | undefined = undefined;
-    for (let i = 0; i < clubs.length; i++) {
-      if (clubs[i].id === selectedOpponentId) {
-        opponent = clubs[i];
-        break;
-      }
+  function handleAcceptInvite(challengeId: string, clubId: string) {
+    const updated = sharedClubController.acceptClubInvite(challengeId, clubId);
+    setClubChallenges(sharedClubController.getClubChallenges());
+    if (updated) {
+      notifyUser(
+        'Challenge Accepted',
+        updated.status === 'active'
+          ? `"${updated.title}" is now LIVE!`
+          : `You accepted "${updated.title}". Waiting for remaining clubs.`,
+      );
     }
-    if (!myClub || !opponent) {
-      return;
-    }
+  }
 
-    const trimmedTitle = challengeTitle.trim();
-    if (trimmedTitle === '' || trimmedTitle.length < 3) {
-      Alert.alert('Invalid Title', 'Please enter a challenge title (at least 3 characters).');
-      return;
-    }
+  function handleDeclineInvite(
+    challengeId: string,
+    clubId: string,
+    clubName: string,
+    challengeTitle: string,
+  ) {
+    setDeclineTarget({ challengeId, clubId, clubName, challengeTitle });
+  }
 
-    const trimmedTarget = challengeTarget.trim();
-    if (trimmedTarget === '') {
-      Alert.alert('Missing Target', 'Please enter a challenge target.');
-      return;
-    }
-
-    const created = sharedClubController.createClubChallenge(
-      myClub.name,
-      opponent.name,
-      myClub.membersCount,
-      opponent.membersCount,
-      trimmedTitle,
-      selectedMetric,
-      trimmedTarget,
+  function handleConfirmDecline(reason: string) {
+    if (!declineTarget) return;
+    sharedClubController.declineClubInvite(
+      declineTarget.challengeId,
+      declineTarget.clubId,
+      reason,
     );
     setClubChallenges(sharedClubController.getClubChallenges());
-    setShowChallengeModal(false);
-    openChallengeDetail(created);
+    setDeclineTarget(null);
   }
 
   // Use Cases #29 (Join) and #30 (Leave): calls JoinClubController or LeaveClubController
@@ -588,60 +586,184 @@ export default function ClubScreen(props: ClubScreenProps) {
           </View>
         )}
 
+        {!normalizedQuery && incomingInvites.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Incoming Challenge Invites</Text>
+            {incomingInvites.map(({ challenge: ch, invitedClubId, invitedClubName }) => (
+              <View key={`${ch.id}_${invitedClubId}`} style={styles.inviteCard}>
+                <View style={styles.inviteHeader}>
+                  <View style={styles.inviteBadge}>
+                    <Ionicons name="mail-unread-outline" size={13} color={colors.primary} />
+                    <Text style={styles.inviteBadgeText}>
+                      {ch.competitionType === 'multi_club' ? 'Multi-Club Invite' : '1v1 Invite'}
+                    </Text>
+                  </View>
+                  <Text style={styles.inviteMeta}>For {invitedClubName}</Text>
+                </View>
+
+                <Text style={styles.inviteTitle}>{ch.title}</Text>
+                <Text style={styles.inviteSub}>
+                  From {ch.hostClubName} · {ch.metric} · {ch.durationDays} days
+                </Text>
+
+                <View style={styles.cardActions}>
+                  <Pressable
+                    onPress={() => handleAcceptInvite(ch.id, invitedClubId)}
+                    style={styles.primarySmallBtn}
+                  >
+                    <Text style={styles.primarySmallBtnText}>Accept</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() =>
+                      handleDeclineInvite(ch.id, invitedClubId, invitedClubName, ch.title)
+                    }
+                    style={styles.declineSmallBtn}
+                  >
+                    <Text style={styles.declineSmallBtnText}>Decline</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => openChallengeDetail(ch)}
+                    style={styles.secondaryBtn}
+                  >
+                    <Text style={styles.secondaryBtnText}>Details</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+
         {!normalizedQuery && myClubs.length > 0 && (myClubChallenges.length > 0 || isClubAdmin) && (
           <View style={styles.section}>
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Club Challenges</Text>
+              <Text style={styles.sectionTitle}>Club Competitions</Text>
               {isClubAdmin && (
                 <Pressable
                   onPress={() => handleOpenChallengeModal()}
                   style={styles.challengeActionPill}
                 >
-                  <Text style={styles.challengeActionText}>+ Challenge Club</Text>
+                  <Text style={styles.challengeActionText}>+ New Competition</Text>
                 </Pressable>
               )}
             </View>
 
-            {myClubChallenges.map((ch) => (
-              <Pressable
-                key={ch.id}
-                onPress={() => openChallengeDetail(ch)}
-                style={styles.challengeCard}
-              >
-                <View style={styles.challengeTop}>
-                  <Text style={styles.challengeMetric}>{ch.metric}</Text>
-                  <Text style={styles.challengeEnds}>{ch.endsIn}</Text>
-                </View>
-
-                <Text style={styles.challengeTitle}>{ch.title}</Text>
-                <Text style={styles.challengeTarget}>
-                  Equalized Target: {ch.target} · Fair per-member scoring
+            {myClubChallenges.length === 0 && (
+              <View style={styles.emptyCard}>
+                <Ionicons name="trophy-outline" size={24} color={colors.textMuted} />
+                <Text style={styles.emptyTitle}>No competitions yet</Text>
+                <Text style={styles.emptySubtitle}>
+                  Start an internal club challenge, challenge a rival 1v1, or host a 3–6 club cup.
                 </Text>
+              </View>
+            )}
 
-                <View style={styles.versusRow}>
-                  <View style={styles.versusClub}>
-                    <Text style={styles.versusName} numberOfLines={1}>
-                      {ch.challengerClubName}
-                    </Text>
-                    <Text style={styles.versusScore}>{ch.challengerScore}</Text>
-                  </View>
-                  <Text style={styles.vsBadge}>VS</Text>
-                  <View style={styles.versusClub}>
-                    <Text style={styles.versusName} numberOfLines={1}>
-                      {ch.opponentClubName}
-                    </Text>
-                    <Text style={styles.versusScore}>{ch.opponentScore}</Text>
-                  </View>
-                </View>
+            {myClubChallenges.map((ch) => {
+              const acceptedCount = ch.participants.filter(
+                (p) => p.inviteStatus === 'accepted',
+              ).length;
+              const statusLabel =
+                ch.status === 'active'
+                  ? 'LIVE'
+                  : ch.status === 'pending'
+                  ? 'PENDING'
+                  : ch.status === 'declined'
+                  ? 'DECLINED'
+                  : ch.status === 'withdrawn'
+                  ? 'WITHDRAWN'
+                  : ch.status === 'expired'
+                  ? 'EXPIRED'
+                  : 'DONE';
+              const formatLabel =
+                ch.competitionType === 'internal'
+                  ? 'Internal'
+                  : ch.competitionType === 'multi_club'
+                  ? `Multi-Club (${acceptedCount}/${ch.participants.length})`
+                  : '1v1 Clash';
 
-                <View style={styles.leaderboardLinkRow}>
-                  <Text style={styles.leaderboardLinkText}>
-                    View Leaderboard & Details
+              return (
+                <Pressable
+                  key={ch.id}
+                  onPress={() => openChallengeDetail(ch)}
+                  style={styles.challengeCard}
+                >
+                  <View style={styles.challengeTop}>
+                    <View style={styles.challengePillRow}>
+                      <View style={styles.formatBadgeDark}>
+                        <Text style={styles.formatBadgeDarkText}>{formatLabel}</Text>
+                      </View>
+                      <View
+                        style={[
+                          styles.statusBadgeDark,
+                          ch.status === 'active' && styles.statusBadgeLive,
+                          (ch.status === 'declined' || ch.status === 'withdrawn' || ch.status === 'expired') &&
+                            styles.statusBadgeMuted,
+                        ]}
+                      >
+                        <Text style={styles.statusBadgeDarkText}>{statusLabel}</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.challengeEnds}>{ch.endsIn}</Text>
+                  </View>
+
+                  <Text style={styles.challengeTitle}>{ch.title}</Text>
+                  <Text style={styles.challengeTarget}>
+                    {ch.metric} · Target: {ch.target}
                   </Text>
-                  <Ionicons name="chevron-forward" size={16} color="#FFFFFF" />
-                </View>
-              </Pressable>
-            ))}
+
+                  {ch.competitionType === 'internal' ? (
+                    <View style={styles.versusRow}>
+                      <View style={styles.versusClub}>
+                        <Text style={styles.versusName}>{ch.hostClubName} · Club Members</Text>
+                        <Text style={styles.versusScore}>{ch.challengerScore}</Text>
+                      </View>
+                    </View>
+                  ) : ch.competitionType === 'multi_club' ? (
+                    <View style={styles.multiClubSummaryBox}>
+                      {ch.participants.slice(0, 3).map((p) => (
+                        <View key={p.clubId} style={styles.multiClubMiniRow}>
+                          <Text style={styles.multiClubMiniName} numberOfLines={1}>
+                            {p.clubName}
+                          </Text>
+                          <Text style={styles.multiClubMiniStatus}>
+                            {p.inviteStatus === 'accepted'
+                              ? p.equalizedScore
+                              : p.inviteStatus.toUpperCase()}
+                          </Text>
+                        </View>
+                      ))}
+                      {ch.participants.length > 3 && (
+                        <Text style={styles.multiClubMoreText}>
+                          +{ch.participants.length - 3} more club(s)
+                        </Text>
+                      )}
+                    </View>
+                  ) : (
+                    <View style={styles.versusRow}>
+                      <View style={styles.versusClub}>
+                        <Text style={styles.versusName} numberOfLines={1}>
+                          {ch.challengerClubName}
+                        </Text>
+                        <Text style={styles.versusScore}>{ch.challengerScore}</Text>
+                      </View>
+                      <Text style={styles.vsBadge}>VS</Text>
+                      <View style={styles.versusClub}>
+                        <Text style={styles.versusName} numberOfLines={1}>
+                          {ch.opponentClubName}
+                        </Text>
+                        <Text style={styles.versusScore}>{ch.opponentScore}</Text>
+                      </View>
+                    </View>
+                  )}
+
+                  <View style={styles.leaderboardLinkRow}>
+                    <Text style={styles.leaderboardLinkText}>
+                      View Standings & Details
+                    </Text>
+                    <Ionicons name="chevron-forward" size={16} color="#FFFFFF" />
+                  </View>
+                </Pressable>
+              );
+            })}
           </View>
         )}
 
@@ -686,12 +808,14 @@ export default function ClubScreen(props: ClubScreenProps) {
                     >
                       <Text style={styles.primarySmallBtnText}>Join</Text>
                     </Pressable>
-                    <Pressable
-                      onPress={() => handleOpenChallengeModal(club)}
-                      style={styles.secondaryBtn}
-                    >
-                      <Text style={styles.secondaryBtnText}>Challenge</Text>
-                    </Pressable>
+                    {(isGuest || isClubAdmin) && (
+                      <Pressable
+                        onPress={() => handleOpenChallengeModal(club)}
+                        style={styles.secondaryBtn}
+                      >
+                        <Text style={styles.secondaryBtnText}>Challenge</Text>
+                      </Pressable>
+                    )}
                   </View>
                 </Pressable>
               ))
@@ -700,94 +824,21 @@ export default function ClubScreen(props: ClubScreenProps) {
         )}
       </ScrollView>
 
-      <Modal
+      <ChallengeSetupModal
         visible={showChallengeModal}
-        animationType="slide"
-        onRequestClose={() => setShowChallengeModal(false)}
-      >
-        <SafeAreaView style={styles.modalRoot}>
-          <View style={styles.modalHeader}>
-            <Pressable
-              onPress={() => setShowChallengeModal(false)}
-              style={styles.modalCloseBtn}
-              hitSlop={10}
-            >
-              <Ionicons name="close" size={22} color={colors.text} />
-            </Pressable>
-            <Text style={styles.modalTitle}>Challenge a Club</Text>
-            <View style={styles.modalSpacer} />
-          </View>
-
-          <ScrollView
-            contentContainerStyle={styles.modalBody}
-            keyboardShouldPersistTaps="handled"
-          >
-            <Text style={styles.fieldLabel}>Opponent Club</Text>
-            <View style={styles.chipGroup}>
-              {opponentCandidates.map((club) => {
-                const active = club.id === selectedOpponentId;
-                return (
-                  <Pressable
-                    key={club.id}
-                    onPress={() => setSelectedOpponentId(club.id)}
-                    style={[styles.chip, active && styles.chipActive]}
-                  >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                      {club.name}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <Text style={styles.fieldLabel}>What are you competing on?</Text>
-            <View style={styles.chipGroup}>
-              {METRIC_OPTIONS.map((opt) => {
-                const active = opt.label === selectedMetric;
-                return (
-                  <Pressable
-                    key={opt.label}
-                    onPress={() => {
-                      setSelectedMetric(opt.label);
-                      setChallengeTarget(opt.defaultTarget);
-                    }}
-                    style={[styles.chip, active && styles.chipActive]}
-                  >
-                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                      {opt.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <Text style={styles.fieldLabel}>Challenge Title</Text>
-            <TextInput
-              value={challengeTitle}
-              onChangeText={setChallengeTitle}
-              placeholder="e.g. Weekend 50K Club Clash"
-              placeholderTextColor="#9CA3AF"
-              style={styles.modalInput}
-            />
-
-            <Text style={styles.fieldLabel}>Target</Text>
-            <TextInput
-              value={challengeTarget}
-              onChangeText={setChallengeTarget}
-              placeholder="e.g. 50 km"
-              placeholderTextColor="#9CA3AF"
-              style={styles.modalInput}
-            />
-
-            <View style={styles.modalFooter}>
-              <PrimaryButton
-                label="Start Challenge"
-                onPress={handleCreateChallenge}
-              />
-            </View>
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
+        adminClubs={adminClubs}
+        initialOpponent={challengeOpponent}
+        onClose={() => {
+          setShowChallengeModal(false);
+          setChallengeOpponent(undefined);
+        }}
+        onCreated={(created) => {
+          setClubChallenges(sharedClubController.getClubChallenges());
+          setShowChallengeModal(false);
+          setChallengeOpponent(undefined);
+          openChallengeDetail(created);
+        }}
+      />
 
       <Modal
         visible={showCreateClubModal}
@@ -977,6 +1028,14 @@ export default function ClubScreen(props: ClubScreenProps) {
           </ScrollView>
         </SafeAreaView>
       </Modal>
+
+      <DeclineInviteModal
+        visible={declineTarget !== null}
+        challengeTitle={declineTarget?.challengeTitle ?? ''}
+        clubName={declineTarget?.clubName ?? ''}
+        onCancel={() => setDeclineTarget(null)}
+        onConfirm={handleConfirmDecline}
+      />
 
       <GuestSignUpModal
         visible={guestModalFeature !== null}
@@ -1403,5 +1462,122 @@ const styles = StyleSheet.create({
     gap: 10,
     width: '100%',
     marginTop: 10,
+  },
+  inviteCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+    gap: 8,
+  },
+  inviteHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  inviteBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  inviteBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  inviteMeta: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
+  inviteTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  inviteSub: {
+    fontSize: 13,
+    color: colors.textMuted,
+  },
+  declineSmallBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    backgroundColor: '#FEF2F2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  declineSmallBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.danger,
+  },
+  challengePillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  formatBadgeDark: {
+    backgroundColor: '#27272A',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  formatBadgeDarkText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  statusBadgeDark: {
+    backgroundColor: '#D97706',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  statusBadgeLive: {
+    backgroundColor: '#12B76A',
+  },
+  statusBadgeMuted: {
+    backgroundColor: '#52525B',
+  },
+  statusBadgeDarkText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  multiClubSummaryBox: {
+    backgroundColor: '#18181B',
+    borderRadius: 12,
+    padding: 12,
+    gap: 6,
+  },
+  multiClubMiniRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  multiClubMiniName: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#F3F4F6',
+  },
+  multiClubMiniStatus: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#D1D5DB',
+  },
+  multiClubMoreText: {
+    fontSize: 11,
+    color: '#9CA3AF',
+    marginTop: 2,
   },
 });

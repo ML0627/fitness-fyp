@@ -22,7 +22,6 @@ import {
 } from '../control/GuestController';
 import { LogoutController } from '../control/LogoutController';
 import { ProfileController } from '../control/ProfileController';
-import { sharedReceiveNotificationController } from '../control/ReceiveNotificationController';
 import { Account } from '../entity/Account';
 import { colors } from '../theme/colors';
 import GuestSignUpModal from './components/GuestSignUpModal';
@@ -372,11 +371,7 @@ export default function ProfileScreen(props: ProfileScreenProps) {
               if (isGuest) {
                 setGuestModalFeature('notifications');
               } else {
-                navigation?.navigate?.('Home', {
-                  user,
-                  isGuest: false,
-                  initialTab: 'Schedule',
-                });
+                handleEditNotice('Notifications');
               }
             }}
           >
@@ -384,12 +379,8 @@ export default function ProfileScreen(props: ProfileScreenProps) {
               <Ionicons name="notifications-outline" size={20} color={colors.primary} />
             </View>
             <View style={styles.settingContent}>
-              <Text style={styles.settingLabel}>Smart Reminders</Text>
-              <Text style={styles.settingSub}>
-                {sharedReceiveNotificationController.getUnreadCount(user?.accountId) > 0
-                  ? `${sharedReceiveNotificationController.getUnreadCount(user?.accountId)} due reminders · Tap to view`
-                  : 'Overworked, underperforming & skip alerts'}
-              </Text>
+              <Text style={styles.settingLabel}>Notifications</Text>
+              <Text style={styles.settingSub}>Workout reminders & club challenges</Text>
             </View>
             <Ionicons
               name={isGuest ? 'lock-closed-outline' : 'chevron-forward'}

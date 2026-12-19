@@ -1,16 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useEffect, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import ActivityScreen from '../boundary/ActivityScreen';
 import ClubScreen from '../boundary/ClubScreen';
 import HomeScreen from '../boundary/HomeScreen';
-import { sharedReceiveNotificationBoundary } from '../boundary/ReceiveNotification';
 import RecordScreen from '../boundary/RecordScreen';
 import ScheduleScreen from '../boundary/ScheduleScreen';
 import { guestController } from '../control/GuestController';
-import { sharedReceiveNotificationController } from '../control/ReceiveNotificationController';
 import { colors } from '../theme/colors';
 import { AuthStackParamList, MainTabParamList } from './types';
 
@@ -19,30 +16,10 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'Home'>;
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
 export default function MainTabNavigator({ route }: Props) {
-  const user = route?.params?.user;
-  const isGuest = guestController.isGuest(user, route?.params?.isGuest);
+  const isGuest = guestController.isGuest(route?.params?.user, route?.params?.isGuest);
+  const user = isGuest ? undefined : route?.params?.user;
+  const showProfileSetup = !isGuest && Boolean(route?.params?.showProfileSetup);
   const initialTab = route?.params?.initialTab ?? 'Home';
-  const accountId = user?.accountId || 'guest';
-
-  const [unreadReminders, setUnreadReminders] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    const refreshBadge = async () => {
-      const due = await sharedReceiveNotificationBoundary.viewReminders(accountId);
-      if (active) {
-        setUnreadReminders(due.filter((r) => !r.getIsRead()).length);
-      }
-    };
-    refreshBadge();
-    const unsub = sharedReceiveNotificationController.subscribe(() => {
-      setUnreadReminders(sharedReceiveNotificationController.getUnreadCount(accountId));
-    });
-    return () => {
-      active = false;
-      unsub();
-    };
-  }, [accountId]);
 
   return (
     <Tab.Navigator
@@ -58,7 +35,7 @@ export default function MainTabNavigator({ route }: Props) {
       <Tab.Screen
         name="Home"
         component={HomeScreen}
-        initialParams={{ user, isGuest }}
+        initialParams={{ user, isGuest, showProfileSetup }}
         options={{
           tabBarLabel: 'Home',
           tabBarIcon: ({ color, focused }) => (
@@ -119,17 +96,11 @@ export default function MainTabNavigator({ route }: Props) {
                 size={21}
                 color={color}
               />
-              {isGuest ? (
+              {isGuest && (
                 <View style={styles.lockDot}>
                   <Ionicons name="lock-closed" size={8} color="#FFFFFF" />
                 </View>
-              ) : unreadReminders > 0 ? (
-                <View style={styles.unreadBadge}>
-                  <Text style={styles.unreadBadgeText}>
-                    {unreadReminders > 9 ? '9+' : unreadReminders}
-                  </Text>
-                </View>
-              ) : null}
+              )}
             </View>
           ),
         }}
@@ -216,24 +187,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
-  },
-  unreadBadge: {
-    position: 'absolute',
-    top: -5,
-    right: -10,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    paddingHorizontal: 3,
-    backgroundColor: '#D92D20',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: '#FFFFFF',
-  },
-  unreadBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 9,
-    fontWeight: '800',
   },
 });

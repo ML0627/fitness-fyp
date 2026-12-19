@@ -2,9 +2,11 @@
 // Opened from: MainTabNavigator ("Activity" tab)
 // Controller used: ActivityController.ts
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { useCallback, useState } from 'react';
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -53,9 +55,20 @@ export default function ActivityScreen(props: ActivityScreenProps) {
       navigation.navigate(screen);
     }
   }
-  // Load weekly overview and past workouts from ActivityController.ts
-  const weeklySummary = activityController.getWeeklySummary();
-  const allHistory = activityController.getActivityHistory();
+  // Refresh weekly overview and workout history whenever user focuses Activity tab
+  const [weeklySummary, setWeeklySummary] = useState(() =>
+    activityController.getWeeklySummary(),
+  );
+  const [allHistory, setAllHistory] = useState<ActivityHistoryItem[]>(() =>
+    activityController.getActivityHistory(),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      setWeeklySummary(activityController.getWeeklySummary());
+      setAllHistory(activityController.getActivityHistory());
+    }, []),
+  );
 
   const [selectedFilter, setSelectedFilter] = useState<string>('All');
   const filters = ['All', 'Running', 'Strength', 'Cardio', 'Mobility'];
@@ -77,11 +90,17 @@ export default function ActivityScreen(props: ActivityScreenProps) {
       'Category: ' + item.category +
       '\nDate: ' + item.date +
       '\nDuration: ' + item.duration +
-      '\nCalories Burned: ' + item.calories + ' kcal';
+      '\nCalories Burned: ' + item.calories + ' kcal' +
+      '\nEffort Points: ' + item.effortPoints + ' pts (MET-Min)' +
+      '\nVerification: ' + item.verificationLabel;
     if (item.tag) {
       details = details + '\nDetails: ' + item.tag;
     }
-    Alert.alert(item.title, details);
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined') window.alert(`${item.title}\n\n${details}`);
+    } else {
+      Alert.alert(item.title, details);
+    }
   }
 
   return (
@@ -157,8 +176,13 @@ export default function ActivityScreen(props: ActivityScreenProps) {
             </View>
             <View style={styles.summaryStatDivider} />
             <View style={styles.summaryStatItem}>
+              <Text style={styles.summaryStatNum}>{weeklySummary.totalEffortPoints.toLocaleString()}</Text>
+              <Text style={styles.summaryStatLabel}>Effort Pts</Text>
+            </View>
+            <View style={styles.summaryStatDivider} />
+            <View style={styles.summaryStatItem}>
               <Text style={styles.summaryStatNum}>{weeklySummary.totalCalories.toLocaleString()}</Text>
-              <Text style={styles.summaryStatLabel}>Calories (kcal)</Text>
+              <Text style={styles.summaryStatLabel}>Calories</Text>
             </View>
           </View>
         </View>
@@ -239,8 +263,8 @@ export default function ActivityScreen(props: ActivityScreenProps) {
                   </View>
 
                   <View style={styles.historyRight}>
-                    <Text style={styles.historyCalories}>+{item.calories}</Text>
-                    <Text style={styles.historyCalUnit}>kcal</Text>
+                    <Text style={styles.historyCalories}>+{item.effortPoints} pts</Text>
+                    <Text style={styles.historyCalUnit}>{item.calories} kcal</Text>
                   </View>
                 </Pressable>
               ))}

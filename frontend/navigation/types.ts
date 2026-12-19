@@ -5,7 +5,7 @@ import { Club } from '../entity/Club';
 import { ClubMembership } from '../entity/ClubMembership';
 
 export type MainTabParamList = {
-  Home: { user?: Account; isGuest?: boolean } | undefined;
+  Home: { user?: Account; isGuest?: boolean; showProfileSetup?: boolean } | undefined;
   Club: { user?: Account; isGuest?: boolean } | undefined;
   Record: { routine?: string; user?: Account; isGuest?: boolean } | undefined;
   Schedule: { user?: Account; isGuest?: boolean } | undefined;
@@ -22,6 +22,7 @@ export type AuthStackParamList = {
         user?: Account;
         isGuest?: boolean;
         initialTab?: keyof MainTabParamList;
+        showProfileSetup?: boolean;
       }
     | undefined;
   AdminDashBoard: { account?: Account } | undefined;

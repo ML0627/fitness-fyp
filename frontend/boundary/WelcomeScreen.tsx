@@ -48,7 +48,12 @@ export default function WelcomeScreen(props: Props) {
     }
 
     if (target === 'Guest') {
-      navigation.replace('Home', { isGuest: true, initialTab });
+      navigation.replace('Home', {
+        user: undefined,
+        isGuest: true,
+        initialTab,
+        showProfileSetup: false,
+      });
     } else {
       navigation.navigate(target);
     }

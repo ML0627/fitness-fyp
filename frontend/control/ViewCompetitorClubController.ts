@@ -1,7 +1,11 @@
 // Controller for Use Case #42: View Competitor Club Profile & Challenge Club
 // Called by: ClubDetailScreen.tsx
 // Links to: sharedClubController (ClubController.ts)
-import { sharedClubController } from './ClubController';
+import {
+  CreateCompetitionInput,
+  CreateCompetitionResult,
+  sharedClubController,
+} from './ClubController';
 
 export class ViewCompetitorClubController {
   // Get both the competitor club and the user's own club for comparison
@@ -9,30 +13,27 @@ export class ViewCompetitorClubController {
     return sharedClubController.viewCompetitorClub(clubId, myClubId);
   }
 
-  // Start a new head-to-head challenge against a competitor club
-  challengeClub(myClubId: string, targetClubId: string): boolean {
+  // Send a challenge invite (only allowed for club admins, respects cooldown & open-to-challenges)
+  challengeClub(
+    myClubId: string,
+    targetClubId: string,
+    options?: Partial<Pick<CreateCompetitionInput, 'title' | 'metric' | 'target' | 'durationDays'>>,
+  ): CreateCompetitionResult {
     const myClub = sharedClubController.getClubById(myClubId);
     const targetClub = sharedClubController.getClubById(targetClubId);
 
-    // Stop if either club is missing or both are the same club
     if (!myClub || !targetClub || myClub.id === targetClub.id) {
-      return false;
+      return { ok: false, error: 'Selected club is invalid.' };
     }
 
-    // Stop if there is already an active challenge between these two clubs
-    if (sharedClubController.hasActiveChallenge(myClub.name, targetClub.name)) {
-      return false;
-    }
-
-    sharedClubController.createClubChallenge(
-      myClub.name,
-      targetClub.name,
-      myClub.membersCount,
-      targetClub.membersCount,
-      `${myClub.name} vs ${targetClub.name}`,
-      'Total Distance (km)',
-      '0.50 km / member',
-    );
-    return true;
+    return sharedClubController.createCompetition({
+      hostClubId: myClub.id,
+      competitionType: '1v1',
+      opponentClubIds: [targetClub.id],
+      title: options?.title ?? `${myClub.name} vs ${targetClub.name}`,
+      metric: options?.metric ?? 'Total Distance (km)',
+      target: options?.target ?? '0.50 km / member',
+      durationDays: options?.durationDays ?? 7,
+    });
   }
 }

@@ -10,6 +10,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -23,6 +24,7 @@ import { ViewClubRulesController } from '../control/ViewClubRulesController';
 import { ViewCompetitorClubController } from '../control/ViewCompetitorClubController';
 import { AuthStackParamList } from '../navigation/types';
 import { colors } from '../theme/colors';
+import ChallengeSetupModal from './components/ChallengeSetupModal';
 import GuestSignUpModal from './components/GuestSignUpModal';
 import PrimaryButton from './components/PrimaryButton';
 
@@ -65,16 +67,14 @@ export default function ClubDetailScreen(props: Props) {
     return sharedClubController.getClubPosts(initialClub.id);
   });
   const [postText, setPostText] = useState('');
+  const [showChallengeModal, setShowChallengeModal] = useState(false);
+
+  const adminClubs = isGuest ? [] : sharedClubController.getAdminClubs();
+  const isThisClubAdmin = !isGuest && sharedClubController.isUserClubAdmin(club);
 
   // Find the user's joined club so we can compare against competitor clubs (Use Case #42)
   const allClubs = sharedClubController.getClubs();
-  let myJoinedClub: Club | undefined = undefined;
-  for (let i = 0; i < allClubs.length; i++) {
-    if (allClubs[i].isJoined) {
-      myJoinedClub = allClubs[i];
-      break;
-    }
-  }
+  const myJoinedClub = adminClubs[0] ?? allClubs.find((c) => c.isJoined);
 
   let competitorComparison: { club: Club | undefined; myClub: Club | undefined } | null = null;
   if (!isGuest && !club.isJoined && myJoinedClub) {
@@ -101,7 +101,7 @@ export default function ClubDetailScreen(props: Props) {
     setPostText('');
   }
 
-  // Use Case #42: Send a challenge to this competitor club via ViewCompetitorClubController
+  // Use Case #42: Open Competition Setup modal pre-filled with this competitor club (Admin only)
   function handleChallengeCompetitor() {
     if (isGuest) {
       setGuestModalFeature('challenge_club');
@@ -111,31 +111,28 @@ export default function ClubDetailScreen(props: Props) {
       Alert.alert('Join a Club First', 'You need to belong to a club before challenging a competitor.');
       return;
     }
-
-    const sent = viewCompetitorClubController.challengeClub(myJoinedClub.id, club.id);
-    if (sent === false) {
+    if (adminClubs.length === 0) {
       Alert.alert(
-        'Cannot Challenge',
-        'An active challenge between ' + myJoinedClub.name + ' and ' + club.name + ' already exists.',
+        'Club Admin Only',
+        'Only a club owner or admin can send challenge invites to other clubs.',
+      );
+      return;
+    }
+    if (club.openToChallenges === false) {
+      Alert.alert(
+        'Not Accepting Challenges',
+        `${club.name} is currently not accepting external challenge invites.`,
       );
       return;
     }
 
-    const latestChallenge = sharedClubController.getClubChallenges()[0];
-    if (latestChallenge) {
-      Alert.alert(
-        'Challenge Sent',
-        myJoinedClub.name + ' has challenged ' + club.name + '!',
-        [
-          { text: 'OK', style: 'cancel' },
-          {
-            text: 'View Challenge',
-            onPress: () => navigation.navigate('ClubChallengeDetail', { challenge: latestChallenge }),
-          },
-        ],
-      );
-    } else {
-      Alert.alert('Challenge Sent', myJoinedClub.name + ' has challenged ' + club.name + '!');
+    setShowChallengeModal(true);
+  }
+
+  function handleToggleOpenToChallenges() {
+    const updated = sharedClubController.toggleOpenToChallenges(club.id);
+    if (updated) {
+      setClub(updated);
     }
   }
 
@@ -317,10 +314,37 @@ export default function ClubDetailScreen(props: Props) {
                 </Text>
               </View>
             </View>
-            <PrimaryButton
-              label="Challenge Club"
-              variant="outline"
-              onPress={handleChallengeCompetitor}
+            {adminClubs.length > 0 ? (
+              <PrimaryButton
+                label={
+                  club.openToChallenges === false
+                    ? 'Not Accepting Challenges'
+                    : 'Challenge Club'
+                }
+                variant="outline"
+                onPress={handleChallengeCompetitor}
+                disabled={club.openToChallenges === false}
+              />
+            ) : (
+              <Text style={styles.adminOnlyHint}>
+                Only your club&apos;s Admin can send challenge invites.
+              </Text>
+            )}
+          </View>
+        )}
+
+        {isThisClubAdmin && (
+          <View style={styles.adminSettingCard}>
+            <View style={styles.adminSettingInfo}>
+              <Text style={styles.adminSettingTitle}>Accept External Challenges</Text>
+              <Text style={styles.adminSettingSub}>
+                Allow other club admins to find and send challenge invites to {club.name}.
+              </Text>
+            </View>
+            <Switch
+              value={club.openToChallenges !== false}
+              onValueChange={handleToggleOpenToChallenges}
+              trackColor={{ false: '#D1D5DB', true: colors.primary }}
             />
           </View>
         )}
@@ -419,6 +443,18 @@ export default function ClubDetailScreen(props: Props) {
         </View>
         )}
       </ScrollView>
+
+      <ChallengeSetupModal
+        visible={showChallengeModal}
+        adminClubs={adminClubs}
+        initialHostClubId={adminClubs[0]?.id}
+        initialOpponent={club}
+        onClose={() => setShowChallengeModal(false)}
+        onCreated={(created) => {
+          setShowChallengeModal(false);
+          navigation.navigate('ClubChallengeDetail', { challenge: created, isGuest });
+        }}
+      />
 
       <GuestSignUpModal
         visible={guestModalFeature !== null}
@@ -649,5 +685,36 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: colors.textMuted,
+  },
+  adminOnlyHint: {
+    fontSize: 12,
+    color: colors.textMuted,
+    textAlign: 'center',
+    fontWeight: '600',
+  },
+  adminSettingCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    backgroundColor: '#F9FAFB',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: 14,
+    padding: 14,
+  },
+  adminSettingInfo: {
+    flex: 1,
+    gap: 3,
+  },
+  adminSettingTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  adminSettingSub: {
+    fontSize: 12,
+    color: colors.textMuted,
+    lineHeight: 17,
   },
 });

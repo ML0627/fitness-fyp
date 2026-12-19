@@ -35,21 +35,29 @@ function useRestoreSession() {
     let handled = false;
 
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser) {
+        // Clear any previously restored session (e.g. after logging out) so it cannot leak into Guest mode
+        setSession(null);
+        if (!handled) {
+          handled = true;
+          setReady(true);
+        }
+        return;
+      }
+
       if (handled) return;
       handled = true;
 
-      if (fbUser) {
-        try {
-          const result = await loadSession(fbUser);
-          if (result.ok) {
-            setSession(result);
-          } else {
-            // No profile document, or the account was suspended -> sign out
-            await logout();
-          }
-        } catch {
-          // Could not reach Firestore (offline, etc.) -> fall back to the Welcome screen
+      try {
+        const result = await loadSession(fbUser);
+        if (result.ok) {
+          setSession(result);
+        } else {
+          // No profile document, or the account was suspended -> sign out
+          await logout();
         }
+      } catch {
+        // Could not reach Firestore (offline, etc.) -> fall back to the Welcome screen
       }
 
       setReady(true);

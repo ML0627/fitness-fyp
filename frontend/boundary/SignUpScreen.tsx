@@ -88,10 +88,15 @@ export default function SignUpScreen(props: Props) {
         return;
       }
 
-      // Sign up succeeded -> go to Home tabs with the new User
+      // Sign up succeeded -> go to Home tabs with the new User and prompt first-time profile setup
       navigation.reset({
         index: 0,
-        routes: [{ name: 'Home', params: { user: result.user, isGuest: false } }],
+        routes: [
+          {
+            name: 'Home',
+            params: { user: result.user, isGuest: false, showProfileSetup: true },
+          },
+        ],
       });
     } finally {
       setSubmitting(false);
