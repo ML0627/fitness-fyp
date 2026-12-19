@@ -13,8 +13,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ClubMember, sharedClubController } from '../control/ClubController';
+import { GuestRestrictedFeature } from '../control/GuestController';
 import { AuthStackParamList } from '../navigation/types';
 import { colors } from '../theme/colors';
+import GuestSignUpModal from './components/GuestSignUpModal';
 import MemberChatModal from './components/MemberChatModal';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'MemberProfile'>;
@@ -24,12 +26,24 @@ export default function MemberProfileScreen(props: Props) {
   const clubId = props.route.params.clubId;
   const clubName = props.route.params.clubName;
   const initialMember = props.route.params.member;
+  const isGuest = Boolean(props.route.params?.isGuest);
 
   const [member, setMember] = useState<ClubMember>(initialMember);
   const [showChat, setShowChat] = useState(false);
+  const [guestModalFeature, setGuestModalFeature] =
+    useState<GuestRestrictedFeature | null>(null);
+
+  function navigateToAuth(screen: 'SignUp' | 'Login') {
+    setGuestModalFeature(null);
+    navigation.navigate(screen);
+  }
 
   // Follow or unfollow this member via ClubController.ts
   function handleToggleFollow() {
+    if (isGuest) {
+      setGuestModalFeature('member_social');
+      return;
+    }
     const updated = sharedClubController.toggleFollowMember(clubId, member.id);
     if (updated) {
       setMember(updated);
@@ -122,7 +136,13 @@ export default function MemberProfileScreen(props: Props) {
             </Pressable>
 
             <Pressable
-              onPress={() => setShowChat(true)}
+              onPress={() => {
+                if (isGuest) {
+                  setGuestModalFeature('member_social');
+                } else {
+                  setShowChat(true);
+                }
+              }}
               style={styles.chatBtn}
             >
               <Ionicons name="chatbubble-outline" size={16} color={colors.text} />
@@ -156,6 +176,14 @@ export default function MemberProfileScreen(props: Props) {
         member={member}
         clubName={clubName}
         onClose={() => setShowChat(false)}
+      />
+
+      <GuestSignUpModal
+        visible={guestModalFeature !== null}
+        feature={guestModalFeature}
+        onClose={() => setGuestModalFeature(null)}
+        onSignUp={() => navigateToAuth('SignUp')}
+        onLogIn={() => navigateToAuth('Login')}
       />
     </SafeAreaView>
   );

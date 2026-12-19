@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import PrimaryButton from './components/PrimaryButton';
-import { AuthStackParamList } from '../navigation/types';
+import { AuthStackParamList, MainTabParamList } from '../navigation/types';
 import { colors } from '../theme/colors';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Welcome'>;
@@ -21,20 +21,24 @@ type Props = NativeStackScreenProps<AuthStackParamList, 'Welcome'>;
 const QUICK_TOOLS: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
+  tab: keyof MainTabParamList;
 }[] = [
-  { icon: 'trophy-outline', label: 'Club Wars' },
-  { icon: 'scale-outline', label: 'Club Equalizer' },
-  { icon: 'radio-button-on-outline', label: 'Track Session' },
-  { icon: 'calendar-outline', label: 'Schedule' },
-  { icon: 'stats-chart-outline', label: 'Activity' },
-  { icon: 'people-outline', label: 'Members' },
+  { icon: 'trophy-outline', label: 'Club Wars', tab: 'Club' },
+  { icon: 'scale-outline', label: 'Club Equalizer', tab: 'Club' },
+  { icon: 'radio-button-on-outline', label: 'Track Session', tab: 'Record' },
+  { icon: 'calendar-outline', label: 'Schedule', tab: 'Schedule' },
+  { icon: 'stats-chart-outline', label: 'Activity', tab: 'Activity' },
+  { icon: 'people-outline', label: 'Members', tab: 'Club' },
 ];
 
 export default function WelcomeScreen(props: Props) {
   const navigation = props.navigation;
   const [agreed, setAgreed] = useState(true);
 
-  function handleAction(target: 'SignUp' | 'Login' | 'Guest') {
+  function handleAction(
+    target: 'SignUp' | 'Login' | 'Guest',
+    initialTab: keyof MainTabParamList = 'Home',
+  ) {
     if (agreed === false) {
       Alert.alert(
         'Terms & Privacy',
@@ -44,7 +48,7 @@ export default function WelcomeScreen(props: Props) {
     }
 
     if (target === 'Guest') {
-      navigation.replace('Home');
+      navigation.replace('Home', { isGuest: true, initialTab });
     } else {
       navigation.navigate(target);
     }
@@ -108,7 +112,7 @@ export default function WelcomeScreen(props: Props) {
             {QUICK_TOOLS.map((tool) => (
               <Pressable
                 key={tool.label}
-                onPress={() => handleAction('Guest')}
+                onPress={() => handleAction('Guest', tool.tab)}
                 style={styles.toolCard}
               >
                 <View style={styles.toolIconWrap}>

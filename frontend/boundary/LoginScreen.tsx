@@ -53,9 +53,15 @@ export default function LoginScreen(props: Props) {
 
       // Admin accounts go to the admin dashboard, everyone else to Home
       if (result.isAdmin) {
-        navigation.replace('AdminDashBoard');
+        navigation.reset({
+          index: 0,
+          routes: [{ name: 'AdminDashBoard' }],
+        });
       } else {
-        navigation.replace('Home', { user: result.user });
+        navigation.reset({
+          index: 0,
+          routes: [{ name: 'Home', params: { user: result.user, isGuest: false } }],
+        });
       }
     } finally {
       setSubmitting(false);
@@ -72,7 +78,10 @@ export default function LoginScreen(props: Props) {
         return;
       }
 
-      navigation.replace('Home', { user: result.user });
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'Home', params: { user: result.user, isGuest: false } }],
+      });
     } finally {
       setGoogleSubmitting(false);
     }
@@ -115,7 +124,13 @@ export default function LoginScreen(props: Props) {
           keyboardShouldPersistTaps="handled"
         >
           {/* Back Button */}
-          <Pressable onPress={() => navigation.navigate('Welcome')} hitSlop={8} style={styles.backBtn}>
+          <Pressable
+            onPress={() =>
+              navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Welcome')
+            }
+            hitSlop={8}
+            style={styles.backBtn}
+          >
             <Ionicons name="arrow-back" size={20} color={colors.primary} />
             <Text style={styles.back}>Back</Text>
           </Pressable>

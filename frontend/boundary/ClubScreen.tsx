@@ -21,10 +21,16 @@ import {
   sharedClubController,
 } from '../control/ClubController';
 import { CreateClubController } from '../control/CreateClubController';
+import {
+  GuestRestrictedFeature,
+  guestController,
+} from '../control/GuestController';
 import { JoinClubController } from '../control/JoinClubController';
 import { LeaveClubController } from '../control/LeaveClubController';
 import { SearchCompetitorClubsController } from '../control/SearchCompetitorClubsController';
+import { Account } from '../entity/Account';
 import { colors } from '../theme/colors';
+import GuestSignUpModal from './components/GuestSignUpModal';
 import PrimaryButton from './components/PrimaryButton';
 
 // Controller instances used by this screen
@@ -35,6 +41,12 @@ const searchCompetitorClubsController = new SearchCompetitorClubsController();
 
 interface ClubScreenProps {
   navigation?: any;
+  route?: {
+    params?: {
+      user?: Account;
+      isGuest?: boolean;
+    };
+  };
 }
 
 const METRIC_OPTIONS = [
@@ -63,12 +75,26 @@ const LOCATION_REGIONS: Record<'North' | 'East' | 'South' | 'West', string[]> = 
 
 export default function ClubScreen(props: ClubScreenProps) {
   const navigation = props.navigation;
+  const route = props.route;
+  const isGuest = guestController.isGuest(route?.params?.user, route?.params?.isGuest);
+  const [guestModalFeature, setGuestModalFeature] =
+    useState<GuestRestrictedFeature | null>(null);
 
   const [clubs, setClubs] = useState<Club[]>(() => sharedClubController.getClubs());
   const [clubChallenges, setClubChallenges] = useState<ClubChallengeMatch[]>(() =>
     sharedClubController.getClubChallenges(),
   );
   const [searchQuery, setSearchQuery] = useState('');
+
+  function navigateToAuth(screen: 'SignUp' | 'Login') {
+    setGuestModalFeature(null);
+    const parentNav = navigation?.getParent?.();
+    if (parentNav?.navigate) {
+      parentNav.navigate(screen);
+    } else if (navigation?.navigate) {
+      navigation.navigate(screen);
+    }
+  }
 
   // Challenge modal inputs
   const [showChallengeModal, setShowChallengeModal] = useState(false);
@@ -141,29 +167,40 @@ export default function ClubScreen(props: ClubScreenProps) {
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
-  // Filter the user's joined clubs by search query
+  // Filter the user's joined clubs by search query (Guests never have joined clubs)
   const myClubs: Club[] = [];
-  for (let i = 0; i < clubs.length; i++) {
-    const club = clubs[i];
-    if (!club.isJoined) {
-      continue;
-    }
-    if (normalizedQuery === '') {
-      myClubs.push(club);
-    } else {
-      const matchName = club.name.toLowerCase().includes(normalizedQuery);
-      const matchCat = club.category.toLowerCase().includes(normalizedQuery);
-      const matchLoc = club.location.toLowerCase().includes(normalizedQuery);
-      if (matchName || matchCat || matchLoc) {
+  if (!isGuest) {
+    for (let i = 0; i < clubs.length; i++) {
+      const club = clubs[i];
+      if (!club.isJoined) {
+        continue;
+      }
+      if (normalizedQuery === '') {
         myClubs.push(club);
+      } else {
+        const matchName = club.name.toLowerCase().includes(normalizedQuery);
+        const matchCat = club.category.toLowerCase().includes(normalizedQuery);
+        const matchLoc = club.location.toLowerCase().includes(normalizedQuery);
+        if (matchName || matchCat || matchLoc) {
+          myClubs.push(club);
+        }
       }
     }
   }
 
-  // Use Case #41: Search unjoined competitor clubs using SearchCompetitorClubsController
+  // Use Case #41: Search unjoined competitor clubs (Guests can search all clubs read-only)
   let searchResults: Club[] = [];
   if (normalizedQuery !== '') {
-    searchResults = searchCompetitorClubsController.searchCompetitorClubs(searchQuery);
+    if (isGuest) {
+      searchResults = clubs.filter(
+        (club) =>
+          club.name.toLowerCase().includes(normalizedQuery) ||
+          club.category.toLowerCase().includes(normalizedQuery) ||
+          club.location.toLowerCase().includes(normalizedQuery),
+      );
+    } else {
+      searchResults = searchCompetitorClubsController.searchCompetitorClubs(searchQuery);
+    }
   }
 
   // Other clubs that can be selected as an opponent in the Challenge modal
@@ -198,9 +235,9 @@ export default function ClubScreen(props: ClubScreenProps) {
   function openClubMembers(club: Club) {
     const parentNav = navigation?.getParent?.();
     if (parentNav?.navigate) {
-      parentNav.navigate('ClubMembers', { club });
+      parentNav.navigate('ClubMembers', { club, isGuest });
     } else {
-      navigation?.navigate?.('ClubMembers', { club });
+      navigation?.navigate?.('ClubMembers', { club, isGuest });
     }
   }
 
@@ -208,9 +245,9 @@ export default function ClubScreen(props: ClubScreenProps) {
   function openClubDetail(club: Club, mode: 'details' | 'community' = 'details') {
     const parentNav = navigation?.getParent?.();
     if (parentNav?.navigate) {
-      parentNav.navigate('ClubDetail', { club, mode });
+      parentNav.navigate('ClubDetail', { club, mode, isGuest });
     } else {
-      navigation?.navigate?.('ClubDetail', { club, mode });
+      navigation?.navigate?.('ClubDetail', { club, mode, isGuest });
     }
   }
 
@@ -218,14 +255,19 @@ export default function ClubScreen(props: ClubScreenProps) {
   function openChallengeDetail(challenge: ClubChallengeMatch) {
     const parentNav = navigation?.getParent?.();
     if (parentNav?.navigate) {
-      parentNav.navigate('ClubChallengeDetail', { challenge });
+      parentNav.navigate('ClubChallengeDetail', { challenge, isGuest });
     } else {
-      navigation?.navigate?.('ClubChallengeDetail', { challenge });
+      navigation?.navigate?.('ClubChallengeDetail', { challenge, isGuest });
     }
   }
 
   // Open the Challenge a Club popup
   function handleOpenChallengeModal(opponent?: Club) {
+    if (isGuest) {
+      setGuestModalFeature('challenge_club');
+      return;
+    }
+
     if (myClubs.length === 0) {
       Alert.alert('Join a Club First', 'You need to be in a club to challenge another club.');
       return;
@@ -290,6 +332,11 @@ export default function ClubScreen(props: ClubScreenProps) {
 
   // Use Cases #29 (Join) and #30 (Leave): calls JoinClubController or LeaveClubController
   function handleToggleJoin(club: Club) {
+    if (isGuest) {
+      setGuestModalFeature('join_club');
+      return;
+    }
+
     if (club.isJoined) {
       Alert.alert(
         'Leave Club',
@@ -328,11 +375,32 @@ export default function ClubScreen(props: ClubScreenProps) {
         <Text style={styles.headerTitle}>Clubs</Text>
         <Pressable
           style={styles.createBtn}
-          onPress={() => setShowCreateClubModal(true)}
+          onPress={() => {
+            if (isGuest) {
+              setGuestModalFeature('create_club');
+            } else {
+              setShowCreateClubModal(true);
+            }
+          }}
         >
           <Text style={styles.createBtnText}>+ Create</Text>
         </Pressable>
       </View>
+
+      {isGuest && (
+        <View style={styles.guestBanner}>
+          <Ionicons name="eye-outline" size={16} color={colors.primary} />
+          <Text style={styles.guestBannerText}>
+            Guest Preview: Browse clubs & rules. Sign up to join, create, or challenge.
+          </Text>
+          <Pressable
+            onPress={() => navigateToAuth('SignUp')}
+            style={styles.guestBannerBtn}
+          >
+            <Text style={styles.guestBannerBtnText}>Sign Up</Text>
+          </Pressable>
+        </View>
+      )}
 
       <View style={styles.searchWrap}>
         <View style={styles.searchBar}>
@@ -360,10 +428,77 @@ export default function ClubScreen(props: ClubScreenProps) {
         {myClubs.length === 0 && !normalizedQuery && (
           <View style={styles.emptyCard}>
             <Ionicons name="people-outline" size={28} color={colors.textMuted} />
-            <Text style={styles.emptyTitle}>No clubs joined yet</Text>
-            <Text style={styles.emptySubtitle}>
-              Search above to find and join a club.
+            <Text style={styles.emptyTitle}>
+              {isGuest ? 'Explore Fitness Clubs' : 'No clubs joined yet'}
             </Text>
+            <Text style={styles.emptySubtitle}>
+              {isGuest
+                ? 'Search above to preview club details and rules. Create a free account to join clubs, chat with members, and compete in Club Wars.'
+                : 'Search above to find and join a club.'}
+            </Text>
+            {isGuest && (
+              <View style={styles.guestEmptyActions}>
+                <Pressable
+                  onPress={() => setGuestModalFeature('join_club')}
+                  style={styles.primarySmallBtn}
+                >
+                  <Text style={styles.primarySmallBtnText}>Join a Club</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setGuestModalFeature('challenge_club')}
+                  style={styles.secondaryBtn}
+                >
+                  <Text style={styles.secondaryBtnText}>Club Wars</Text>
+                </Pressable>
+              </View>
+            )}
+          </View>
+        )}
+
+        {isGuest && !normalizedQuery && clubs.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Discover Clubs</Text>
+            {clubs.map((club) => (
+              <Pressable
+                key={club.id}
+                onPress={() => openClubDetail(club, 'details')}
+                style={styles.clubCard}
+              >
+                <View style={styles.clubTop}>
+                  <View style={styles.clubInfo}>
+                    <Text style={styles.clubName}>{club.name}</Text>
+                    <Text style={styles.clubMeta}>
+                      {club.membersCount} members · {club.location}
+                    </Text>
+                  </View>
+                  <View style={styles.tagPill}>
+                    <Text style={styles.tagText}>{club.tag}</Text>
+                  </View>
+                </View>
+
+                <Text style={styles.clubCategory}>
+                  {club.category} · {club.schedule}
+                </Text>
+                <Text style={styles.clubDesc} numberOfLines={2}>
+                  {club.description}
+                </Text>
+
+                <View style={styles.cardActions}>
+                  <Pressable
+                    onPress={() => handleToggleJoin(club)}
+                    style={styles.primarySmallBtn}
+                  >
+                    <Text style={styles.primarySmallBtnText}>Join</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => handleOpenChallengeModal(club)}
+                    style={styles.secondaryBtn}
+                  >
+                    <Text style={styles.secondaryBtnText}>Challenge</Text>
+                  </Pressable>
+                </View>
+              </Pressable>
+            ))}
           </View>
         )}
 
@@ -842,6 +977,14 @@ export default function ClubScreen(props: ClubScreenProps) {
           </ScrollView>
         </SafeAreaView>
       </Modal>
+
+      <GuestSignUpModal
+        visible={guestModalFeature !== null}
+        feature={guestModalFeature}
+        onClose={() => setGuestModalFeature(null)}
+        onSignUp={() => navigateToAuth('SignUp')}
+        onLogIn={() => navigateToAuth('Login')}
+      />
     </SafeAreaView>
   );
 }
@@ -1225,5 +1368,40 @@ const styles = StyleSheet.create({
   },
   modalFooter: {
     marginTop: 12,
+  },
+  guestBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F3F4F6',
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  guestBannerText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  guestBannerBtn: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  guestBannerBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  guestEmptyActions: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+    marginTop: 10,
   },
 });

@@ -16,11 +16,28 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  GuestRestrictedFeature,
+  guestController,
+} from '../control/GuestController';
 import { RecordController, WorkoutTypeOption } from '../control/RecordController';
+import { Account } from '../entity/Account';
 import { colors } from '../theme/colors';
+import GuestSignUpModal from './components/GuestSignUpModal';
 import LiveMapView, { LatLng } from './components/LiveMapView';
 
 const recordController = new RecordController();
+
+interface RecordScreenProps {
+  navigation?: any;
+  route?: {
+    params?: {
+      routine?: string;
+      user?: Account;
+      isGuest?: boolean;
+    };
+  };
+}
 
 function distanceKmBetween(a: LatLng, b: LatLng): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -35,9 +52,28 @@ function distanceKmBetween(a: LatLng, b: LatLng): number {
   return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 
-export default function RecordScreen() {
+export default function RecordScreen(props: RecordScreenProps) {
+  const navigation = props.navigation;
+  const route = props.route;
+  const isGuest = guestController.isGuest(route?.params?.user, route?.params?.isGuest);
+
   const workoutTypes = recordController.getWorkoutTypes();
   const [selectedType, setSelectedType] = useState<WorkoutTypeOption>(workoutTypes[0]);
+
+  // Guest prompt modal state
+  const [guestModalFeature, setGuestModalFeature] =
+    useState<GuestRestrictedFeature | null>(null);
+  const [guestModalDetail, setGuestModalDetail] = useState<string | undefined>(undefined);
+
+  function navigateToAuth(screen: 'SignUp' | 'Login') {
+    setGuestModalFeature(null);
+    const parentNav = navigation?.getParent?.();
+    if (parentNav?.navigate) {
+      parentNav.navigate(screen);
+    } else if (navigation?.navigate) {
+      navigation.navigate(screen);
+    }
+  }
 
   // Live Timer State
   const [isTimerRunning, setIsTimerRunning] = useState(false);
@@ -188,6 +224,18 @@ export default function RecordScreen() {
 
   // Save the live timed workout via RecordController.saveRecord()
   function handleFinishLiveWorkout() {
+    if (isGuest) {
+      const mins = Math.max(1, Math.round(timerSeconds / 60));
+      setIsTimerRunning(false);
+      setGuestModalDetail(
+        timerSeconds >= 10
+          ? `You tracked ${mins} min (~${liveCalories} kcal${distanceKm > 0 ? ` · ${distanceKm.toFixed(2)} km` : ''}) of ${selectedType.name}. Create a free account to save this session!`
+          : 'Create a free account to save live tracked workouts to your profile and club challenges.',
+      );
+      setGuestModalFeature('save_workout');
+      return;
+    }
+
     if (timerSeconds < 10) {
       Alert.alert('Session Too Short', 'Workouts under 10 seconds cannot be logged.');
       return;
@@ -231,6 +279,14 @@ export default function RecordScreen() {
     }
 
     const cals = recordController.calculateCalories(selectedType.id, durationNum);
+    if (isGuest) {
+      setGuestModalDetail(
+        `Estimated burn: ~${cals} kcal for ${durationNum} mins of ${selectedType.name}. Create a free account to log and save your sessions!`,
+      );
+      setGuestModalFeature('save_workout');
+      return;
+    }
+
     const result = recordController.saveRecord({
       type: selectedType.name,
       durationMinutes: durationNum,
@@ -253,9 +309,28 @@ export default function RecordScreen() {
       <View style={styles.header}>
         <View>
           <Text style={styles.headerTitle}>Record Workout</Text>
-          <Text style={styles.headerSubtitle}>Track live session or log past activity</Text>
+          <Text style={styles.headerSubtitle}>
+            {isGuest
+              ? 'Try live tracking & calorie calculator in Guest mode'
+              : 'Track live session or log past activity'}
+          </Text>
         </View>
       </View>
+
+      {isGuest && (
+        <View style={styles.guestBanner}>
+          <Ionicons name="sparkles-outline" size={16} color={colors.primary} />
+          <Text style={styles.guestBannerText}>
+            Guest Try-Out: Test the live tracker freely. Sign up to save sessions.
+          </Text>
+          <Pressable
+            onPress={() => navigateToAuth('SignUp')}
+            style={styles.guestBannerBtn}
+          >
+            <Text style={styles.guestBannerBtnText}>Sign Up</Text>
+          </Pressable>
+        </View>
+      )}
 
       <KeyboardAvoidingView
         style={styles.flex}
@@ -416,12 +491,30 @@ export default function RecordScreen() {
             </View>
 
             <Pressable style={styles.saveManualBtn} onPress={handleManualSave}>
-              <Ionicons name="add-circle" size={20} color="#FFFFFF" />
-              <Text style={styles.saveManualBtnText}>Log Completed Session</Text>
+              <Ionicons
+                name={isGuest ? 'lock-closed-outline' : 'add-circle'}
+                size={20}
+                color="#FFFFFF"
+              />
+              <Text style={styles.saveManualBtnText}>
+                {isGuest ? 'Sign Up to Log Session' : 'Log Completed Session'}
+              </Text>
             </Pressable>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <GuestSignUpModal
+        visible={guestModalFeature !== null}
+        feature={guestModalFeature}
+        customDetail={guestModalDetail}
+        onClose={() => {
+          setGuestModalFeature(null);
+          setGuestModalDetail(undefined);
+        }}
+        onSignUp={() => navigateToAuth('SignUp')}
+        onLogIn={() => navigateToAuth('Login')}
+      />
     </SafeAreaView>
   );
 }
@@ -696,5 +789,32 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '800',
     fontSize: 15,
+  },
+  guestBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F3F4F6',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  guestBannerText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  guestBannerBtn: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  guestBannerBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
 });

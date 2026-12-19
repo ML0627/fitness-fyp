@@ -16,12 +16,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Club, ClubPost, sharedClubController } from '../control/ClubController';
+import { GuestRestrictedFeature } from '../control/GuestController';
 import { JoinClubController } from '../control/JoinClubController';
 import { LeaveClubController } from '../control/LeaveClubController';
 import { ViewClubRulesController } from '../control/ViewClubRulesController';
 import { ViewCompetitorClubController } from '../control/ViewCompetitorClubController';
 import { AuthStackParamList } from '../navigation/types';
 import { colors } from '../theme/colors';
+import GuestSignUpModal from './components/GuestSignUpModal';
 import PrimaryButton from './components/PrimaryButton';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'ClubDetail'>;
@@ -37,9 +39,18 @@ export default function ClubDetailScreen(props: Props) {
   const route = props.route;
 
   const initialClub = route.params.club;
+  const isGuest = Boolean(route.params?.isGuest);
+  const [guestModalFeature, setGuestModalFeature] =
+    useState<GuestRestrictedFeature | null>(null);
+
   let startMode: 'details' | 'community' = 'details';
-  if (route.params && route.params.mode) {
+  if (route.params && route.params.mode && !isGuest) {
     startMode = route.params.mode;
+  }
+
+  function navigateToAuth(screen: 'SignUp' | 'Login') {
+    setGuestModalFeature(null);
+    navigation.navigate(screen);
   }
 
   const [mode, setMode] = useState<'details' | 'community'>(startMode);
@@ -66,7 +77,7 @@ export default function ClubDetailScreen(props: Props) {
   }
 
   let competitorComparison: { club: Club | undefined; myClub: Club | undefined } | null = null;
-  if (!club.isJoined && myJoinedClub) {
+  if (!isGuest && !club.isJoined && myJoinedClub) {
     competitorComparison = viewCompetitorClubController.viewCompetitorClub(
       club.id,
       myJoinedClub.id,
@@ -78,6 +89,10 @@ export default function ClubDetailScreen(props: Props) {
 
   // Add a post to this club's community feed (ClubController.ts)
   function handleAddPost() {
+    if (isGuest) {
+      setGuestModalFeature('club_community');
+      return;
+    }
     if (postText.trim() === '') {
       return;
     }
@@ -88,6 +103,10 @@ export default function ClubDetailScreen(props: Props) {
 
   // Use Case #42: Send a challenge to this competitor club via ViewCompetitorClubController
   function handleChallengeCompetitor() {
+    if (isGuest) {
+      setGuestModalFeature('challenge_club');
+      return;
+    }
     if (!myJoinedClub) {
       Alert.alert('Join a Club First', 'You need to belong to a club before challenging a competitor.');
       return;
@@ -122,6 +141,11 @@ export default function ClubDetailScreen(props: Props) {
 
   // Use Cases #29 (Join) and #30 (Leave): calls JoinClubController or LeaveClubController
   function handleToggleJoin() {
+    if (isGuest) {
+      setGuestModalFeature('join_club');
+      return;
+    }
+
     if (club.isJoined) {
       Alert.alert(
         'Leave Club',
@@ -194,7 +218,7 @@ export default function ClubDetailScreen(props: Props) {
         <View style={styles.headerSpacer} />
       </View>
 
-      {club.isJoined && (
+      {club.isJoined && !isGuest && (
         <View style={styles.modeSwitchRow}>
           <Pressable onPress={() => setMode('details')} style={detailsTabStyle}>
             <Text style={detailsTabTextStyle}>Details & Rules</Text>
@@ -245,7 +269,7 @@ export default function ClubDetailScreen(props: Props) {
               Members ({club.members.length})
             </Text>
             <Pressable
-              onPress={() => navigation.navigate('ClubMembers', { club })}
+              onPress={() => navigation.navigate('ClubMembers', { club, isGuest })}
               hitSlop={8}
             >
               <Text style={styles.seeAllText}>See all</Text>
@@ -303,8 +327,8 @@ export default function ClubDetailScreen(props: Props) {
 
         <View style={styles.footerAction}>
           <PrimaryButton
-            label={club.isJoined ? 'Leave Club' : 'Join Club'}
-            variant={club.isJoined ? 'outline' : 'solid'}
+            label={isGuest ? 'Sign Up to Join Club' : club.isJoined ? 'Leave Club' : 'Join Club'}
+            variant={!isGuest && club.isJoined ? 'outline' : 'solid'}
             onPress={handleToggleJoin}
           />
         </View>
@@ -395,6 +419,14 @@ export default function ClubDetailScreen(props: Props) {
         </View>
         )}
       </ScrollView>
+
+      <GuestSignUpModal
+        visible={guestModalFeature !== null}
+        feature={guestModalFeature}
+        onClose={() => setGuestModalFeature(null)}
+        onSignUp={() => navigateToAuth('SignUp')}
+        onLogIn={() => navigateToAuth('Login')}
+      />
     </SafeAreaView>
   );
 }

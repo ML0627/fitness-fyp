@@ -5,11 +5,11 @@ import { Club } from '../entity/Club';
 import { ClubMembership } from '../entity/ClubMembership';
 
 export type MainTabParamList = {
-  Home: { user?: Account } | undefined;
-  Club: undefined;
-  Record: { routine?: string } | undefined;
-  Schedule: undefined;
-  Activity: undefined;
+  Home: { user?: Account; isGuest?: boolean } | undefined;
+  Club: { user?: Account; isGuest?: boolean } | undefined;
+  Record: { routine?: string; user?: Account; isGuest?: boolean } | undefined;
+  Schedule: { user?: Account; isGuest?: boolean } | undefined;
+  Activity: { user?: Account; isGuest?: boolean } | undefined;
 };
 
 export type AuthStackParamList = {
@@ -17,18 +17,25 @@ export type AuthStackParamList = {
   AuthChoice: undefined;
   Login: undefined;
   SignUp: undefined;
-  Home: { user?: Account } | undefined;
+  Home:
+    | {
+        user?: Account;
+        isGuest?: boolean;
+        initialTab?: keyof MainTabParamList;
+      }
+    | undefined;
   AdminDashBoard: { account?: Account } | undefined;
-  Profile: { user?: Account } | undefined;
+  Profile: { user?: Account; isGuest?: boolean } | undefined;
   UpdateAccount: { user?: Account } | undefined;
-  ClubDetail: { club: ControllerClub; mode?: 'details' | 'community' };
-  ClubMembers: { club: ControllerClub };
-  ClubChallengeDetail: { challenge: ClubChallengeMatch };
+  ClubDetail: { club: ControllerClub; mode?: 'details' | 'community'; isGuest?: boolean };
+  ClubMembers: { club: ControllerClub; isGuest?: boolean };
+  ClubChallengeDetail: { challenge: ClubChallengeMatch; isGuest?: boolean };
   MemberProfile: {
     clubId: string;
     clubName: string;
     member: ClubMember;
     openChat?: boolean;
+    isGuest?: boolean;
   };
 };
 

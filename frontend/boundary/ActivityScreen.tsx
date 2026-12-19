@@ -16,11 +16,43 @@ import {
   ActivityController,
   ActivityHistoryItem,
 } from '../control/ActivityController';
+import {
+  GuestRestrictedFeature,
+  guestController,
+} from '../control/GuestController';
+import { Account } from '../entity/Account';
 import { colors } from '../theme/colors';
+import GuestSignUpModal from './components/GuestSignUpModal';
+import PrimaryButton from './components/PrimaryButton';
 
 const activityController = new ActivityController();
 
-export default function ActivityScreen() {
+interface ActivityScreenProps {
+  navigation?: any;
+  route?: {
+    params?: {
+      user?: Account;
+      isGuest?: boolean;
+    };
+  };
+}
+
+export default function ActivityScreen(props: ActivityScreenProps) {
+  const navigation = props.navigation;
+  const route = props.route;
+  const isGuest = guestController.isGuest(route?.params?.user, route?.params?.isGuest);
+  const [guestModalFeature, setGuestModalFeature] =
+    useState<GuestRestrictedFeature | null>(null);
+
+  function navigateToAuth(screen: 'SignUp' | 'Login') {
+    setGuestModalFeature(null);
+    const parentNav = navigation?.getParent?.();
+    if (parentNav?.navigate) {
+      parentNav.navigate(screen);
+    } else if (navigation?.navigate) {
+      navigation.navigate(screen);
+    }
+  }
   // Load weekly overview and past workouts from ActivityController.ts
   const weeklySummary = activityController.getWeeklySummary();
   const allHistory = activityController.getActivityHistory();
@@ -58,11 +90,21 @@ export default function ActivityScreen() {
       <View style={styles.header}>
         <View>
           <Text style={styles.headerTitle}>Activity & Analytics</Text>
-          <Text style={styles.headerSubtitle}>Your workout progress & personal records</Text>
+          <Text style={styles.headerSubtitle}>
+            {isGuest
+              ? 'Preview analytics — sign up to track your progress'
+              : 'Your workout progress & personal records'}
+          </Text>
         </View>
         <Pressable
           style={styles.headerIconBtn}
-          onPress={() => Alert.alert('Export Stats', 'Exporting workout logs in PDF / CSV format.')}
+          onPress={() => {
+            if (isGuest) {
+              setGuestModalFeature('export_stats');
+            } else {
+              Alert.alert('Export Stats', 'Exporting workout logs in PDF / CSV format.');
+            }
+          }}
         >
           <Ionicons name="share-outline" size={22} color={colors.primary} />
         </Pressable>
@@ -139,43 +181,81 @@ export default function ActivityScreen() {
           })}
         </View>
 
-        {/* History List */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Workout History</Text>
-          <Text style={styles.sectionCount}>{filteredHistory.length} recorded</Text>
-        </View>
+        {isGuest ? (
+          <View style={styles.guestLockCard}>
+            <View style={styles.guestLockBadge}>
+              <Ionicons name="lock-closed" size={12} color={colors.primary} />
+              <Text style={styles.guestLockBadgeText}>Members Only</Text>
+            </View>
+            <Text style={styles.guestLockTitle}>
+              Unlock Full Activity & Workout History
+            </Text>
+            <Text style={styles.guestLockDesc}>
+              Create a free ClubFit account to record workouts, build daily streaks, filter past sessions, and export your stats.
+            </Text>
+            <View style={styles.guestLockActions}>
+              <PrimaryButton
+                label="Create Free Account"
+                onPress={() => navigateToAuth('SignUp')}
+                style={styles.guestLockBtn}
+              />
+              <PrimaryButton
+                label="Log In"
+                variant="outline"
+                onPress={() => navigateToAuth('Login')}
+                style={styles.guestLockBtn}
+              />
+            </View>
+          </View>
+        ) : (
+          <>
+            {/* History List */}
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Workout History</Text>
+              <Text style={styles.sectionCount}>{filteredHistory.length} recorded</Text>
+            </View>
 
-        <View style={styles.historyList}>
-          {filteredHistory.map((item) => (
-            <Pressable
-              key={item.id}
-              style={styles.historyCard}
-              onPress={() => handleItemPress(item)}
-            >
-              <View style={[styles.historyIcon, { backgroundColor: item.iconBg }]}>
-                <Ionicons name={item.icon} size={22} color={colors.primary} />
-              </View>
-
-              <View style={styles.historyDetails}>
-                <Text style={styles.historyTitle}>{item.title}</Text>
-                <Text style={styles.historyMeta}>
-                  {item.date} • {item.duration}
-                </Text>
-                {item.tag ? (
-                  <View style={styles.tagWrap}>
-                    <Text style={styles.tagText}>{item.tag}</Text>
+            <View style={styles.historyList}>
+              {filteredHistory.map((item) => (
+                <Pressable
+                  key={item.id}
+                  style={styles.historyCard}
+                  onPress={() => handleItemPress(item)}
+                >
+                  <View style={[styles.historyIcon, { backgroundColor: item.iconBg }]}>
+                    <Ionicons name={item.icon} size={22} color={colors.primary} />
                   </View>
-                ) : null}
-              </View>
 
-              <View style={styles.historyRight}>
-                <Text style={styles.historyCalories}>+{item.calories}</Text>
-                <Text style={styles.historyCalUnit}>kcal</Text>
-              </View>
-            </Pressable>
-          ))}
-        </View>
+                  <View style={styles.historyDetails}>
+                    <Text style={styles.historyTitle}>{item.title}</Text>
+                    <Text style={styles.historyMeta}>
+                      {item.date} • {item.duration}
+                    </Text>
+                    {item.tag ? (
+                      <View style={styles.tagWrap}>
+                        <Text style={styles.tagText}>{item.tag}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  <View style={styles.historyRight}>
+                    <Text style={styles.historyCalories}>+{item.calories}</Text>
+                    <Text style={styles.historyCalUnit}>kcal</Text>
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        )}
       </ScrollView>
+
+      <GuestSignUpModal
+        visible={guestModalFeature !== null}
+        feature={guestModalFeature}
+        onClose={() => setGuestModalFeature(null)}
+        onSignUp={() => navigateToAuth('SignUp')}
+        onLogIn={() => navigateToAuth('Login')}
+      />
     </SafeAreaView>
   );
 }
@@ -417,5 +497,48 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.textMuted,
     fontWeight: '600',
+  },
+  guestLockCard: {
+    backgroundColor: '#F9FAFB',
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 10,
+  },
+  guestLockBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  guestLockBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.primary,
+  },
+  guestLockTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  guestLockDesc: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.textMuted,
+  },
+  guestLockActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  guestLockBtn: {
+    flex: 1,
   },
 });

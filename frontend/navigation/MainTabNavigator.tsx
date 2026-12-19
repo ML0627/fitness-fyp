@@ -7,6 +7,7 @@ import ClubScreen from '../boundary/ClubScreen';
 import HomeScreen from '../boundary/HomeScreen';
 import RecordScreen from '../boundary/RecordScreen';
 import ScheduleScreen from '../boundary/ScheduleScreen';
+import { guestController } from '../control/GuestController';
 import { colors } from '../theme/colors';
 import { AuthStackParamList, MainTabParamList } from './types';
 
@@ -16,10 +17,12 @@ const Tab = createBottomTabNavigator<MainTabParamList>();
 
 export default function MainTabNavigator({ route }: Props) {
   const user = route?.params?.user;
+  const isGuest = guestController.isGuest(user, route?.params?.isGuest);
+  const initialTab = route?.params?.initialTab ?? 'Home';
 
   return (
     <Tab.Navigator
-      initialRouteName="Home"
+      initialRouteName={initialTab}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
@@ -31,7 +34,7 @@ export default function MainTabNavigator({ route }: Props) {
       <Tab.Screen
         name="Home"
         component={HomeScreen}
-        initialParams={{ user }}
+        initialParams={{ user, isGuest }}
         options={{
           tabBarLabel: 'Home',
           tabBarIcon: ({ color, focused }) => (
@@ -47,6 +50,7 @@ export default function MainTabNavigator({ route }: Props) {
       <Tab.Screen
         name="Club"
         component={ClubScreen}
+        initialParams={{ user, isGuest }}
         options={{
           tabBarLabel: 'Clubs',
           tabBarIcon: ({ color, focused }) => (
@@ -62,6 +66,7 @@ export default function MainTabNavigator({ route }: Props) {
       <Tab.Screen
         name="Record"
         component={RecordScreen}
+        initialParams={{ user, isGuest }}
         options={{
           tabBarLabel: 'Record',
           tabBarLabelStyle: [styles.tabBarLabel, styles.recordLabel],
@@ -80,14 +85,22 @@ export default function MainTabNavigator({ route }: Props) {
       <Tab.Screen
         name="Schedule"
         component={ScheduleScreen}
+        initialParams={{ user, isGuest }}
         options={{
           tabBarLabel: 'Schedule',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={focused ? 'calendar' : 'calendar-outline'}
-              size={21}
-              color={color}
-            />
+            <View style={styles.tabIconWrap}>
+              <Ionicons
+                name={focused ? 'calendar' : 'calendar-outline'}
+                size={21}
+                color={color}
+              />
+              {isGuest && (
+                <View style={styles.lockDot}>
+                  <Ionicons name="lock-closed" size={8} color="#FFFFFF" />
+                </View>
+              )}
+            </View>
           ),
         }}
       />
@@ -95,14 +108,22 @@ export default function MainTabNavigator({ route }: Props) {
       <Tab.Screen
         name="Activity"
         component={ActivityScreen}
+        initialParams={{ user, isGuest }}
         options={{
           tabBarLabel: 'Activity',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={focused ? 'stats-chart' : 'stats-chart-outline'}
-              size={21}
-              color={color}
-            />
+            <View style={styles.tabIconWrap}>
+              <Ionicons
+                name={focused ? 'stats-chart' : 'stats-chart-outline'}
+                size={21}
+                color={color}
+              />
+              {isGuest && (
+                <View style={styles.lockDot}>
+                  <Ionicons name="lock-closed" size={8} color="#FFFFFF" />
+                </View>
+              )}
+            </View>
           ),
         }}
       />
@@ -147,5 +168,23 @@ const styles = StyleSheet.create({
   recordIconWrapActive: {
     backgroundColor: '#000000',
     transform: [{ scale: 1.04 }],
+  },
+  tabIconWrap: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lockDot: {
+    position: 'absolute',
+    top: -3,
+    right: -7,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#1C1C1E',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
   },
 });

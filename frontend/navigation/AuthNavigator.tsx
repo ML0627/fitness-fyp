@@ -94,7 +94,7 @@ export default function AuthNavigator() {
       <Stack.Screen
         name="Home"
         component={MainTabNavigator}
-        initialParams={{ user: session?.user }}
+        initialParams={{ user: session?.user, isGuest: !session?.user }}
       />
       <Stack.Screen name="AdminDashBoard" component={AdminNavigator} />
 

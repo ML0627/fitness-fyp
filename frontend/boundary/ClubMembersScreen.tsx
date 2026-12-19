@@ -15,8 +15,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ClubMember, sharedClubController } from '../control/ClubController';
+import { GuestRestrictedFeature } from '../control/GuestController';
 import { AuthStackParamList } from '../navigation/types';
 import { colors } from '../theme/colors';
+import GuestSignUpModal from './components/GuestSignUpModal';
 import MemberChatModal from './components/MemberChatModal';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'ClubMembers'>;
@@ -26,6 +28,14 @@ export default function ClubMembersScreen(props: Props) {
   const route = props.route;
 
   const initialClub = route.params.club;
+  const isGuest = Boolean(route.params?.isGuest);
+  const [guestModalFeature, setGuestModalFeature] =
+    useState<GuestRestrictedFeature | null>(null);
+
+  function navigateToAuth(screen: 'SignUp' | 'Login') {
+    setGuestModalFeature(null);
+    navigation.navigate(screen);
+  }
   const [club, setClub] = useState(() => {
     const found = sharedClubController.getClubById(initialClub.id);
     if (found) {
@@ -109,6 +119,7 @@ export default function ClubMembersScreen(props: Props) {
                   clubId: club.id,
                   clubName: club.name,
                   member,
+                  isGuest,
                 })
               }
               style={styles.memberRow}
@@ -136,7 +147,13 @@ export default function ClubMembersScreen(props: Props) {
                 </Text>
               </View>
               <Pressable
-                onPress={() => setChatMember(member)}
+                onPress={() => {
+                  if (isGuest) {
+                    setGuestModalFeature('member_social');
+                  } else {
+                    setChatMember(member);
+                  }
+                }}
                 hitSlop={8}
                 style={styles.quickChatBtn}
                 accessibilityLabel={`Chat with ${member.name}`}
@@ -153,6 +170,14 @@ export default function ClubMembersScreen(props: Props) {
         member={chatMember}
         clubName={club.name}
         onClose={() => setChatMember(null)}
+      />
+
+      <GuestSignUpModal
+        visible={guestModalFeature !== null}
+        feature={guestModalFeature}
+        onClose={() => setGuestModalFeature(null)}
+        onSignUp={() => navigateToAuth('SignUp')}
+        onLogIn={() => navigateToAuth('Login')}
       />
     </SafeAreaView>
   );

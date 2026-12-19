@@ -89,7 +89,10 @@ export default function SignUpScreen(props: Props) {
       }
 
       // Sign up succeeded -> go to Home tabs with the new User
-      navigation.replace('Home', { user: result.user });
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'Home', params: { user: result.user, isGuest: false } }],
+      });
     } finally {
       setSubmitting(false);
     }

@@ -13,10 +13,16 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FitnessProfileUpdate } from '../../services/authServices';
+import {
+  GuestRestrictedFeature,
+  guestController,
+} from '../control/GuestController';
 import { HomeController } from '../control/HomeController';
 import { LogoutController } from '../control/LogoutController';
 import { Account } from '../entity/Account';
 import { colors } from '../theme/colors';
+import GuestSignUpModal from './components/GuestSignUpModal';
+import PrimaryButton from './components/PrimaryButton';
 import ProfileSetupModal from './components/ProfileSetupModal';
 
 interface HomeScreenProps {
@@ -24,6 +30,7 @@ interface HomeScreenProps {
   route?: {
     params?: {
       user?: Account;
+      isGuest?: boolean;
     };
   };
 }
@@ -37,6 +44,21 @@ export default function HomeScreen(props: HomeScreenProps) {
   const [user, setUser] = useState<Account | undefined>(route?.params?.user);
   const [setupVisible, setSetupVisible] = useState(false);
   const [promptedUserId, setPromptedUserId] = useState<string | null>(null);
+  const [guestModalFeature, setGuestModalFeature] =
+    useState<GuestRestrictedFeature | null>(null);
+
+  const isGuest = guestController.isGuest(user, route?.params?.isGuest);
+  const guestTeaserFeatures = guestController.getHomeTeaserFeatures();
+
+  function navigateToAuth(screen: 'SignUp' | 'Login') {
+    setGuestModalFeature(null);
+    const parentNav = navigation?.getParent?.();
+    if (parentNav?.navigate) {
+      parentNav.navigate(screen);
+    } else if (navigation?.navigate) {
+      navigation.navigate(screen);
+    }
+  }
 
   useEffect(() => {
     setUser(route?.params?.user);
@@ -179,9 +201,9 @@ export default function HomeScreen(props: HomeScreenProps) {
             onPress={() => {
               const parentNav = navigation?.getParent?.();
               if (parentNav?.navigate) {
-                parentNav.navigate('Profile', { user });
+                parentNav.navigate('Profile', { user, isGuest });
               } else if (navigation?.navigate) {
-                navigation.navigate('Profile', { user });
+                navigation.navigate('Profile', { user, isGuest });
               }
             }}
             hitSlop={8}
@@ -189,92 +211,143 @@ export default function HomeScreen(props: HomeScreenProps) {
             accessibilityLabel="Open Profile"
           >
             <Text style={styles.avatarText}>
-              {userName.slice(0, 2).toUpperCase()}
+              {isGuest ? 'G' : userName.slice(0, 2).toUpperCase()}
             </Text>
           </Pressable>
           <View>
-            <Text style={styles.greeting}>Welcome back 👋</Text>
-            <Text style={styles.userName}>{userName}</Text>
+            <Text style={styles.greeting}>
+              {isGuest ? 'Browsing as Guest' : 'Welcome back 👋'}
+            </Text>
+            <Text style={styles.userName}>
+              {isGuest ? 'Guest Mode' : userName}
+            </Text>
           </View>
         </View>
 
-        <Pressable
-          onPress={handleLogout}
-          hitSlop={10}
-          style={styles.logoutBtn}
-          accessibilityLabel="Log Out"
-        >
-          <Ionicons name="log-out-outline" size={22} color={colors.textMuted} />
-        </Pressable>
+        {isGuest ? (
+          <Pressable
+            onPress={() => navigateToAuth('Login')}
+            hitSlop={8}
+            style={styles.guestSignInPill}
+            accessibilityLabel="Sign In"
+          >
+            <Text style={styles.guestSignInPillText}>Sign In</Text>
+          </Pressable>
+        ) : (
+          <Pressable
+            onPress={handleLogout}
+            hitSlop={10}
+            style={styles.logoutBtn}
+            accessibilityLabel="Log Out"
+          >
+            <Ionicons name="log-out-outline" size={22} color={colors.textMuted} />
+          </Pressable>
+        )}
       </View>
 
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* User Profile Summary Card */}
-        <View style={styles.profileCard}>
-          <View style={styles.profileHeader}>
-            <View>
-              <Text style={styles.profileCardTitle}>Your Fitness Plan</Text>
-              <Text style={styles.profileCardSubtitle}>{userEmail}</Text>
+        {isGuest ? (
+          /* Guest Teaser Hero Card */
+          <View style={styles.guestHeroCard}>
+            <View style={styles.guestBadgeRow}>
+              <View style={styles.guestPill}>
+                <Ionicons name="sparkles-outline" size={13} color="#FFFFFF" />
+                <Text style={styles.guestPillText}>Guest Preview</Text>
+              </View>
             </View>
-            <View style={styles.badgePdpa}>
-              <Ionicons name="shield-checkmark" size={14} color={colors.primary} />
-              <Text style={styles.badgePdpaText}>PDPA Protected</Text>
-            </View>
-          </View>
-
-          <View style={styles.metricsRow}>
-            <View style={styles.metricItem}>
-              <Text style={styles.metricLabel}>Goal</Text>
-              <Text style={styles.metricValue}>{displayGoal}</Text>
-            </View>
-            <View style={styles.metricDivider} />
-            <View style={styles.metricItem}>
-              <Text style={styles.metricLabel}>Activity</Text>
-              <Text style={styles.metricValue}>{displayActivity}</Text>
-            </View>
-            <View style={styles.metricDivider} />
-            <View style={styles.metricItem}>
-              <Text style={styles.metricLabel}>Height / Weight</Text>
-              <Text style={styles.metricValue}>
-                {user?.height ? `${user.height} cm` : '—'} / {user?.weight ? `${user.weight} kg` : '—'}
-              </Text>
+            <Text style={styles.guestHeroTitle}>
+              Unlock Your Personal Fitness Plan
+            </Text>
+            <Text style={styles.guestHeroDesc}>
+              Try the live workout tracker and browse clubs right now. Create a free account to save sessions, join clubs, track BMI & goals, and compete in Club Wars.
+            </Text>
+            <View style={styles.guestHeroActions}>
+              <PrimaryButton
+                label="Create Account"
+                onPress={() => navigateToAuth('SignUp')}
+                style={styles.guestHeroBtn}
+              />
+              <PrimaryButton
+                label="Log In"
+                variant="outline"
+                onPress={() => navigateToAuth('Login')}
+                style={styles.guestHeroBtn}
+              />
             </View>
           </View>
-
-          {user?.bmi ? (
-            <View style={styles.bmiBadge}>
-              <Text style={styles.bmiText}>
-                BMI: <Text style={styles.bmiHighlight}>{user.bmi}</Text>
-                {user.bmi < 18.5 ? ' (Underweight)' : user.bmi < 25 ? ' (Normal Weight)' : ' (Overweight)'}
-              </Text>
+        ) : (
+          /* User Profile Summary Card */
+          <View style={styles.profileCard}>
+            <View style={styles.profileHeader}>
+              <View>
+                <Text style={styles.profileCardTitle}>Your Fitness Plan</Text>
+                <Text style={styles.profileCardSubtitle}>{userEmail}</Text>
+              </View>
+              <View style={styles.badgePdpa}>
+                <Ionicons name="shield-checkmark" size={14} color={colors.primary} />
+                <Text style={styles.badgePdpaText}>PDPA Protected</Text>
+              </View>
             </View>
-          ) : null}
 
-          {isProfileIncomplete ? (
-            <Pressable
-              style={styles.completeProfileBtn}
-              onPress={() => setSetupVisible(true)}
-            >
-              <Ionicons name="person-add-outline" size={16} color="#FFFFFF" />
-              <Text style={styles.completeProfileBtnText}>Complete Your Profile</Text>
-            </Pressable>
-          ) : null}
-        </View>
+            <View style={styles.metricsRow}>
+              <View style={styles.metricItem}>
+                <Text style={styles.metricLabel}>Goal</Text>
+                <Text style={styles.metricValue}>{displayGoal}</Text>
+              </View>
+              <View style={styles.metricDivider} />
+              <View style={styles.metricItem}>
+                <Text style={styles.metricLabel}>Activity</Text>
+                <Text style={styles.metricValue}>{displayActivity}</Text>
+              </View>
+              <View style={styles.metricDivider} />
+              <View style={styles.metricItem}>
+                <Text style={styles.metricLabel}>Height / Weight</Text>
+                <Text style={styles.metricValue}>
+                  {user?.height ? `${user.height} cm` : '—'} / {user?.weight ? `${user.weight} kg` : '—'}
+                </Text>
+              </View>
+            </View>
+
+            {user?.bmi ? (
+              <View style={styles.bmiBadge}>
+                <Text style={styles.bmiText}>
+                  BMI: <Text style={styles.bmiHighlight}>{user.bmi}</Text>
+                  {user.bmi < 18.5 ? ' (Underweight)' : user.bmi < 25 ? ' (Normal Weight)' : ' (Overweight)'}
+                </Text>
+              </View>
+            ) : null}
+
+            {isProfileIncomplete ? (
+              <Pressable
+                style={styles.completeProfileBtn}
+                onPress={() => setSetupVisible(true)}
+              >
+                <Ionicons name="person-add-outline" size={16} color="#FFFFFF" />
+                <Text style={styles.completeProfileBtnText}>Complete Your Profile</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        )}
 
         {/* Daily Stats Overview */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Today's Activity</Text>
           <Text style={styles.sectionDate}>
-            {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+            {isGuest
+              ? 'Preview'
+              : new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
           </Text>
         </View>
 
         <View style={styles.statsGrid}>
           {/* Calories */}
-          <View style={styles.statCard}>
+          <Pressable
+            style={styles.statCard}
+            onPress={isGuest ? () => setGuestModalFeature('personal_plan') : undefined}
+          >
             <View style={[styles.statIconBg, { backgroundColor: '#FEF3F2' }]}>
               <Ionicons name="flame" size={20} color="#F04438" />
             </View>
@@ -293,10 +366,13 @@ export default function HomeScreen(props: HomeScreenProps) {
                 ]}
               />
             </View>
-          </View>
+          </Pressable>
 
           {/* Active Minutes */}
-          <View style={styles.statCard}>
+          <Pressable
+            style={styles.statCard}
+            onPress={isGuest ? () => setGuestModalFeature('personal_plan') : undefined}
+          >
             <View style={[styles.statIconBg, { backgroundColor: '#ECFDF3' }]}>
               <Ionicons name="time" size={20} color={colors.primary} />
             </View>
@@ -315,10 +391,13 @@ export default function HomeScreen(props: HomeScreenProps) {
                 ]}
               />
             </View>
-          </View>
+          </Pressable>
 
           {/* Steps */}
-          <View style={styles.statCard}>
+          <Pressable
+            style={styles.statCard}
+            onPress={isGuest ? () => setGuestModalFeature('personal_plan') : undefined}
+          >
             <View style={[styles.statIconBg, { backgroundColor: '#EFF8FF' }]}>
               <Ionicons name="footsteps" size={20} color="#175CD3" />
             </View>
@@ -337,10 +416,13 @@ export default function HomeScreen(props: HomeScreenProps) {
                 ]}
               />
             </View>
-          </View>
+          </Pressable>
 
           {/* Water */}
-          <View style={styles.statCard}>
+          <Pressable
+            style={styles.statCard}
+            onPress={isGuest ? () => setGuestModalFeature('personal_plan') : undefined}
+          >
             <View style={[styles.statIconBg, { backgroundColor: '#F0F9FF' }]}>
               <Ionicons name="water" size={20} color="#026AA2" />
             </View>
@@ -359,43 +441,122 @@ export default function HomeScreen(props: HomeScreenProps) {
                 ]}
               />
             </View>
-          </View>
+          </Pressable>
         </View>
 
-        {/* Today's Suggested Routines */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Today's Recommended Routines</Text>
-          <Text style={styles.sectionDate}>Personalized</Text>
-        </View>
+        {isGuest ? (
+          <>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Explore ClubFit</Text>
+              <Text style={styles.sectionDate}>Guest Access</Text>
+            </View>
 
-        <View style={styles.routinesList}>
-          {recommendedWorkouts.map((workout) => {
-            const isCardio = workout.category === 'Cardio';
-            const isMobility = workout.category === 'Mobility';
-            const iconName = isCardio ? 'fitness' : isMobility ? 'body' : 'barbell';
-            const iconBg = isCardio ? '#FEF3F2' : isMobility ? '#FEF0C7' : colors.primarySoft;
-            const iconColor = isCardio ? '#F04438' : isMobility ? '#B54708' : colors.primary;
+            <View style={styles.routinesList}>
+              {guestTeaserFeatures.map((feat) => (
+                <Pressable
+                  key={feat.id}
+                  style={[
+                    styles.routineCard,
+                    !feat.accessible && styles.lockedTeaserCard,
+                  ]}
+                  onPress={() => {
+                    if (feat.accessible && feat.targetTab) {
+                      navigation?.navigate?.(feat.targetTab);
+                    } else if (feat.gatedFeature) {
+                      setGuestModalFeature(feat.gatedFeature);
+                    }
+                  }}
+                >
+                  <View
+                    style={[
+                      styles.routineIcon,
+                      {
+                        backgroundColor: feat.accessible
+                          ? colors.primarySoft
+                          : '#F3F4F6',
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={feat.icon}
+                      size={22}
+                      color={feat.accessible ? colors.primary : colors.textMuted}
+                    />
+                  </View>
+                  <View style={styles.routineInfo}>
+                    <View style={styles.teaserTitleRow}>
+                      <Text style={styles.routineTitle}>{feat.title}</Text>
+                    </View>
+                    <Text style={styles.routineSub}>{feat.subtitle}</Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.teaserPill,
+                      feat.accessible
+                        ? styles.teaserPillOpen
+                        : styles.teaserPillLocked,
+                    ]}
+                  >
+                    {!feat.accessible && (
+                      <Ionicons
+                        name="lock-closed"
+                        size={10}
+                        color={colors.textMuted}
+                      />
+                    )}
+                    <Text
+                      style={[
+                        styles.teaserPillText,
+                        feat.accessible
+                          ? styles.teaserPillTextOpen
+                          : styles.teaserPillTextLocked,
+                      ]}
+                    >
+                      {feat.badgeText}
+                    </Text>
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        ) : (
+          <>
+            {/* Today's Suggested Routines */}
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Today's Recommended Routines</Text>
+              <Text style={styles.sectionDate}>Personalized</Text>
+            </View>
 
-            return (
-              <Pressable
-                key={workout.id}
-                style={styles.routineCard}
-                onPress={() => handleRoutinePress(workout.title, workout.durationMinutes, workout.caloriesEstimate)}
-              >
-                <View style={[styles.routineIcon, { backgroundColor: iconBg }]}>
-                  <Ionicons name={iconName} size={24} color={iconColor} />
-                </View>
-                <View style={styles.routineInfo}>
-                  <Text style={styles.routineTitle}>{workout.title}</Text>
-                  <Text style={styles.routineSub}>
-                    {workout.durationMinutes} mins • {workout.intensity} • ~{workout.caloriesEstimate} kcal
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
-              </Pressable>
-            );
-          })}
-        </View>
+            <View style={styles.routinesList}>
+              {recommendedWorkouts.map((workout) => {
+                const isCardio = workout.category === 'Cardio';
+                const isMobility = workout.category === 'Mobility';
+                const iconName = isCardio ? 'fitness' : isMobility ? 'body' : 'barbell';
+                const iconBg = isCardio ? '#FEF3F2' : isMobility ? '#FEF0C7' : colors.primarySoft;
+                const iconColor = isCardio ? '#F04438' : isMobility ? '#B54708' : colors.primary;
+
+                return (
+                  <Pressable
+                    key={workout.id}
+                    style={styles.routineCard}
+                    onPress={() => handleRoutinePress(workout.title, workout.durationMinutes, workout.caloriesEstimate)}
+                  >
+                    <View style={[styles.routineIcon, { backgroundColor: iconBg }]}>
+                      <Ionicons name={iconName} size={24} color={iconColor} />
+                    </View>
+                    <View style={styles.routineInfo}>
+                      <Text style={styles.routineTitle}>{workout.title}</Text>
+                      <Text style={styles.routineSub}>
+                        {workout.durationMinutes} mins • {workout.intensity} • ~{workout.caloriesEstimate} kcal
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
+        )}
       </ScrollView>
 
       <ProfileSetupModal
@@ -403,6 +564,14 @@ export default function HomeScreen(props: HomeScreenProps) {
         user={user}
         onSaved={handleProfileSaved}
         onSkip={() => setSetupVisible(false)}
+      />
+
+      <GuestSignUpModal
+        visible={guestModalFeature !== null}
+        feature={guestModalFeature}
+        onClose={() => setGuestModalFeature(null)}
+        onSignUp={() => navigateToAuth('SignUp')}
+        onLogIn={() => navigateToAuth('Login')}
       />
     </SafeAreaView>
   );
@@ -658,6 +827,95 @@ const styles = StyleSheet.create({
   },
   routineSub: {
     fontSize: 12,
+    color: colors.textMuted,
+  },
+  guestSignInPill: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  guestSignInPillText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  guestHeroCard: {
+    backgroundColor: '#F9FAFB',
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 10,
+  },
+  guestBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  guestPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  guestPillText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  guestHeroTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  guestHeroDesc: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.textMuted,
+  },
+  guestHeroActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  guestHeroBtn: {
+    flex: 1,
+  },
+  lockedTeaserCard: {
+    backgroundColor: '#FAFAFA',
+  },
+  teaserTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  teaserPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  teaserPillOpen: {
+    backgroundColor: colors.primary,
+  },
+  teaserPillLocked: {
+    backgroundColor: '#F3F4F6',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  teaserPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  teaserPillTextOpen: {
+    color: '#FFFFFF',
+  },
+  teaserPillTextLocked: {
     color: colors.textMuted,
   },
 });

@@ -15,16 +15,23 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  GuestRestrictedFeature,
+  guestController,
+} from '../control/GuestController';
 import { LogoutController } from '../control/LogoutController';
 import { ProfileController } from '../control/ProfileController';
 import { Account } from '../entity/Account';
 import { colors } from '../theme/colors';
+import GuestSignUpModal from './components/GuestSignUpModal';
+import PrimaryButton from './components/PrimaryButton';
 
 interface ProfileScreenProps {
   navigation?: any;
   route?: {
     params?: {
       user?: Account;
+      isGuest?: boolean;
     };
   };
 }
@@ -36,8 +43,28 @@ export default function ProfileScreen(props: ProfileScreenProps) {
   const navigation = props.navigation;
   const route = props.route;
   const user = route?.params?.user;
+  const isGuest = guestController.isGuest(user, route?.params?.isGuest);
+  const [guestModalFeature, setGuestModalFeature] =
+    useState<GuestRestrictedFeature | null>(null);
+
   const initialProfile = profileController.getProfileData(user);
   const [profile, setProfile] = useState(initialProfile);
+
+  function navigateToAuth(screen: 'SignUp' | 'Login') {
+    setGuestModalFeature(null);
+    navigation?.navigate?.(screen);
+  }
+
+  function handleExitGuestMode() {
+    if (navigation?.reset) {
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'Welcome' }],
+      });
+    } else if (navigation?.navigate) {
+      navigation.navigate('Welcome');
+    }
+  }
 
   // Refresh displayed profile whenever UpdateAccountScreen sends back an updated user
   useEffect(() => {
@@ -161,13 +188,21 @@ export default function ProfileScreen(props: ProfileScreenProps) {
             <Ionicons name="arrow-back" size={22} color={colors.text} />
           </Pressable>
           <View>
-            <Text style={styles.headerTitle}>Profile & Settings</Text>
-            <Text style={styles.headerSubtitle}>Manage your account and preferences</Text>
+            <Text style={styles.headerTitle}>
+              {isGuest ? 'Guest Profile' : 'Profile & Settings'}
+            </Text>
+            <Text style={styles.headerSubtitle}>
+              {isGuest
+                ? 'Sign up to personalize your fitness profile'
+                : 'Manage your account and preferences'}
+            </Text>
           </View>
         </View>
-        <Pressable style={styles.headerIconBtn} onPress={handleLogout}>
-          <Ionicons name="log-out-outline" size={24} color={colors.danger} />
-        </Pressable>
+        {!isGuest && (
+          <Pressable style={styles.headerIconBtn} onPress={handleLogout}>
+            <Ionicons name="log-out-outline" size={24} color={colors.danger} />
+          </Pressable>
+        )}
       </View>
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -175,24 +210,66 @@ export default function ProfileScreen(props: ProfileScreenProps) {
         <View style={styles.userCard}>
           <View style={styles.avatar}>
             <Text style={styles.avatarText}>
-              {profile.name.slice(0, 2).toUpperCase()}
+              {isGuest ? 'G' : profile.name.slice(0, 2).toUpperCase()}
             </Text>
           </View>
           <View style={styles.userInfo}>
-            <Text style={styles.userName}>{profile.name}</Text>
-            <Text style={styles.userEmail}>{profile.email}</Text>
+            <Text style={styles.userName}>
+              {isGuest ? 'Guest User' : profile.name}
+            </Text>
+            <Text style={styles.userEmail}>
+              {isGuest ? 'Not signed in' : profile.email}
+            </Text>
             <View style={styles.tierBadge}>
-              <Ionicons name="shield-checkmark" size={13} color={colors.primary} />
-              <Text style={styles.tierText}>{profile.membershipTier}</Text>
+              <Ionicons
+                name={isGuest ? 'sparkles-outline' : 'shield-checkmark'}
+                size={13}
+                color={colors.primary}
+              />
+              <Text style={styles.tierText}>
+                {isGuest ? 'Guest Preview' : profile.membershipTier}
+              </Text>
             </View>
           </View>
         </View>
 
+        {isGuest && (
+          <View style={styles.guestCtaCard}>
+            <Text style={styles.guestCtaTitle}>Create Your Free Account</Text>
+            <Text style={styles.guestCtaDesc}>
+              Save your body metrics, calculate BMI automatically, join clubs, and sync workouts across sessions.
+            </Text>
+            <View style={styles.guestCtaBtns}>
+              <PrimaryButton
+                label="Create Account"
+                onPress={() => navigateToAuth('SignUp')}
+                style={styles.guestCtaBtn}
+              />
+              <PrimaryButton
+                label="Log In"
+                variant="outline"
+                onPress={() => navigateToAuth('Login')}
+                style={styles.guestCtaBtn}
+              />
+            </View>
+          </View>
+        )}
+
         {/* Physical Metrics Grid */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Body & Fitness Profile</Text>
-          <Pressable onPress={() => navigation?.navigate?.('UpdateAccount', { user })}>
-            <Text style={styles.sectionAction}>Edit</Text>
+          <Pressable
+            onPress={() => {
+              if (isGuest) {
+                setGuestModalFeature('edit_profile');
+              } else {
+                navigation?.navigate?.('UpdateAccount', { user });
+              }
+            }}
+          >
+            <Text style={styles.sectionAction}>
+              {isGuest ? 'Sign up to edit' : 'Edit'}
+            </Text>
           </Pressable>
         </View>
 
@@ -247,26 +324,37 @@ export default function ProfileScreen(props: ProfileScreenProps) {
         </View>
 
         {/* PDPA & Data Privacy Notice Card */}
-        <View style={styles.privacyCard}>
-          <View style={styles.privacyHeader}>
-            <View style={styles.privacyIconWrap}>
-              <Ionicons name="lock-closed" size={18} color={colors.primary} />
+        {!isGuest && (
+          <View style={styles.privacyCard}>
+            <View style={styles.privacyHeader}>
+              <View style={styles.privacyIconWrap}>
+                <Ionicons name="lock-closed" size={18} color={colors.primary} />
+              </View>
+              <View style={styles.privacyTitleWrap}>
+                <Text style={styles.privacyTitle}>Singapore PDPA Compliant</Text>
+                <Text style={styles.privacySub}>Status: Consent Recorded ({profile.pdpaDate})</Text>
+              </View>
             </View>
-            <View style={styles.privacyTitleWrap}>
-              <Text style={styles.privacyTitle}>Singapore PDPA Compliant</Text>
-              <Text style={styles.privacySub}>Status: Consent Recorded ({profile.pdpaDate})</Text>
-            </View>
+            <Text style={styles.privacyDesc}>
+              Your personal data, health metrics, and workout logs are collected solely for personalized fitness plan generation in accordance with the Personal Data Protection Act 2012.
+            </Text>
           </View>
-          <Text style={styles.privacyDesc}>
-            Your personal data, health metrics, and workout logs are collected solely for personalized fitness plan generation in accordance with the Personal Data Protection Act 2012.
-          </Text>
-        </View>
+        )}
 
         {/* App Preferences */}
         <View style={styles.settingsGroup}>
           <Text style={styles.groupTitle}>App & Account</Text>
 
-          <Pressable style={styles.settingItem} onPress={() => handleEditNotice('Notifications')}>
+          <Pressable
+            style={styles.settingItem}
+            onPress={() => {
+              if (isGuest) {
+                setGuestModalFeature('notifications');
+              } else {
+                handleEditNotice('Notifications');
+              }
+            }}
+          >
             <View style={styles.settingIcon}>
               <Ionicons name="notifications-outline" size={20} color={colors.primary} />
             </View>
@@ -274,7 +362,11 @@ export default function ProfileScreen(props: ProfileScreenProps) {
               <Text style={styles.settingLabel}>Notifications</Text>
               <Text style={styles.settingSub}>Workout reminders & club challenges</Text>
             </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            <Ionicons
+              name={isGuest ? 'lock-closed-outline' : 'chevron-forward'}
+              size={18}
+              color={colors.textMuted}
+            />
           </Pressable>
 
           <View style={styles.settingDivider} />
@@ -291,12 +383,27 @@ export default function ProfileScreen(props: ProfileScreenProps) {
           </Pressable>
         </View>
 
-        {/* Log Out Button */}
-        <Pressable style={styles.logoutBtn} onPress={handleLogout}>
-          <Ionicons name="log-out-outline" size={20} color={colors.danger} />
-          <Text style={styles.logoutBtnText}>Log Out</Text>
-        </Pressable>
+        {/* Log Out / Exit Guest Mode Button */}
+        {isGuest ? (
+          <Pressable style={styles.exitGuestBtn} onPress={handleExitGuestMode}>
+            <Ionicons name="exit-outline" size={20} color={colors.text} />
+            <Text style={styles.exitGuestBtnText}>Exit Guest Mode</Text>
+          </Pressable>
+        ) : (
+          <Pressable style={styles.logoutBtn} onPress={handleLogout}>
+            <Ionicons name="log-out-outline" size={20} color={colors.danger} />
+            <Text style={styles.logoutBtnText}>Log Out</Text>
+          </Pressable>
+        )}
       </ScrollView>
+
+      <GuestSignUpModal
+        visible={guestModalFeature !== null}
+        feature={guestModalFeature}
+        onClose={() => setGuestModalFeature(null)}
+        onSignUp={() => navigateToAuth('SignUp')}
+        onLogIn={() => navigateToAuth('Login')}
+      />
 
       <Modal visible={editVisible} animationType="slide" transparent>
         <View style={styles.modalBackdrop}>
@@ -649,5 +756,48 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  guestCtaCard: {
+    backgroundColor: '#F9FAFB',
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 8,
+  },
+  guestCtaTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  guestCtaDesc: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.textMuted,
+  },
+  guestCtaBtns: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 6,
+  },
+  guestCtaBtn: {
+    flex: 1,
+  },
+  exitGuestBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: colors.primarySoft,
+    paddingVertical: 14,
+    borderRadius: 16,
+    marginTop: 4,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  exitGuestBtnText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.text,
   },
 });
