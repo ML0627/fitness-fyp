@@ -16,13 +16,19 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivePlanMetaDTO } from '../../services/reminderService';
+import {
+  ACTIVITY_DISPLAY_LABELS,
+  GOAL_DISPLAY_LABELS,
+  PlanLengthWeeks,
+  sharedFitnessPlanGenerator,
+} from '../control/GenerateFitnessPlanController';
 import {
   GuestRestrictedFeature,
   guestController,
 } from '../control/GuestController';
 import {
   ScheduleCategory,
-  SmartReminderScenario,
   SmartReminderSettings,
   WEEK_DAYS,
   WeekDay,
@@ -30,7 +36,7 @@ import {
   WorkoutScheduleItem,
   sharedReceiveNotificationController,
 } from '../control/ReceiveNotificationController';
-import { Account } from '../entity/Account';
+import { Account, ActivityLevel, FitnessGoal } from '../entity/Account';
 import { ReminderNotification } from '../entity/ReminderNotification';
 import { colors } from '../theme/colors';
 import { sharedReceiveNotificationBoundary } from './ReceiveNotification';
@@ -50,18 +56,19 @@ interface ScheduleScreenProps {
 const TIME_PRESETS = ['06:30 AM', '07:30 AM', '12:30 PM', '06:00 PM', '08:00 PM'];
 const CATEGORIES: ScheduleCategory[] = ['Cardio', 'Strength', 'Mobility', 'Rest'];
 const INTENSITIES: WorkoutIntensity[] = ['Light', 'Moderate', 'High'];
-
-const TEST_SCENARIOS: {
-  id: SmartReminderScenario;
-  label: string;
-}[] = [
-  { id: 'auto', label: 'Auto' },
-  { id: 'upcoming', label: 'Upcoming' },
-  { id: 'goal_hit', label: 'Goal Hit' },
-  { id: 'missed_session', label: 'Missed' },
-  { id: 'overworked', label: 'Overworked' },
-  { id: 'underperforming', label: 'Behind' },
-  { id: 'skipping', label: 'Skip' },
+const PLAN_LENGTH_OPTIONS: PlanLengthWeeks[] = [2, 4, 8, 12];
+const GOAL_OPTIONS: FitnessGoal[] = [
+  'weight_loss',
+  'build_muscle',
+  'stay_fit',
+  'improve_endurance',
+  'increase_strength',
+];
+const ACTIVITY_OPTIONS: ActivityLevel[] = [
+  'sedentary',
+  'lightly_active',
+  'moderately_active',
+  'very_active',
 ];
 
 export default function ScheduleScreen(props: ScheduleScreenProps) {
@@ -104,7 +111,6 @@ export default function ScheduleScreen(props: ScheduleScreenProps) {
     loadStatus: 'Balanced',
   });
 
-  const [activeScenario, setActiveScenario] = useState<SmartReminderScenario>('auto');
   const [inboxFilter, setInboxFilter] = useState<'all' | 'unread'>('all');
   const [dayFilter, setDayFilter] = useState<'All' | WeekDay>('All');
 
@@ -124,6 +130,21 @@ export default function ScheduleScreen(props: ScheduleScreenProps) {
   const [draftCalTarget, setDraftCalTarget] = useState('600');
   const [draftHardDays, setDraftHardDays] = useState('3');
 
+  // Personalised Fitness Plan Generator Modal state
+  const [activePlanMeta, setActivePlanMeta] = useState<ActivePlanMetaDTO | undefined>(
+    undefined,
+  );
+  const [showPlanModal, setShowPlanModal] = useState(false);
+  const [planGoal, setPlanGoal] = useState<FitnessGoal>(
+    user?.fitnessGoal || 'stay_fit',
+  );
+  const [planActivity, setPlanActivity] = useState<ActivityLevel>(
+    user?.activityLevel || 'moderately_active',
+  );
+  const [planWeeks, setPlanWeeks] = useState<PlanLengthWeeks>(4);
+  const [planStartWeek, setPlanStartWeek] = useState<number>(1);
+  const [planCustomCalories, setPlanCustomCalories] = useState<string>('');
+
   const [guestModalFeature, setGuestModalFeature] =
     useState<GuestRestrictedFeature | null>(null);
 
@@ -133,18 +154,18 @@ export default function ScheduleScreen(props: ScheduleScreenProps) {
       accountId,
       user?.age,
     );
-    const [sch, cfg, sum, state] = await Promise.all([
+    const [sch, cfg, sum, planMeta] = await Promise.all([
       sharedReceiveNotificationController.getSchedules(accountId),
       sharedReceiveNotificationController.getSettings(accountId),
       sharedReceiveNotificationController.getSummaryMetrics(accountId),
-      sharedReceiveNotificationController.loadAccountState(accountId),
+      sharedReceiveNotificationController.getActivePlanMeta(accountId),
     ]);
     setReminders(due);
     setSchedules(sch);
     setSettings(cfg);
     setSummary(sum);
-    setActiveScenario(state.simulatedScenario);
-  }, [accountId]);
+    setActivePlanMeta(planMeta);
+  }, [accountId, user?.age]);
 
   useEffect(() => {
     loadAll();
@@ -240,11 +261,6 @@ export default function ScheduleScreen(props: ScheduleScreenProps) {
       return;
     }
     await sharedReceiveNotificationController.markAllAsRead(accountId);
-  }
-
-  async function handleSelectScenario(scenario: SmartReminderScenario) {
-    setActiveScenario(scenario);
-    await sharedReceiveNotificationController.setTestScenario(accountId, scenario);
   }
 
   // ---------- Schedule CRUD Handlers ----------
@@ -382,6 +398,98 @@ export default function ScheduleScreen(props: ScheduleScreenProps) {
     );
   }
 
+  // ---------- Personalised Plan Generator Handlers ----------
+
+  function openPlanGeneratorModal() {
+    const defaults = sharedFitnessPlanGenerator.getDefaultsFromAccount(user);
+    const goalToUse = (activePlanMeta?.goal as FitnessGoal) || defaults.goal;
+    const actToUse =
+      (activePlanMeta?.activityLevel as ActivityLevel) || defaults.activityLevel;
+    setPlanGoal(goalToUse);
+    setPlanActivity(actToUse);
+    setPlanWeeks(activePlanMeta?.lengthWeeks || defaults.lengthWeeks);
+    setPlanStartWeek(activePlanMeta?.currentWeek || 1);
+    setPlanCustomCalories(
+      String(
+        activePlanMeta?.recommendedDailyCalories ||
+          sharedFitnessPlanGenerator.recommendDailyCalories(
+            goalToUse,
+            actToUse,
+            user?.bmi ?? null,
+          ),
+      ),
+    );
+    setShowPlanModal(true);
+  }
+
+  async function handleGenerateAndApplyPlan() {
+    if (isGuest) {
+      setShowPlanModal(false);
+      setGuestModalFeature('personal_plan');
+      return;
+    }
+
+    const customCal = parseInt(planCustomCalories, 10);
+    const generated = sharedFitnessPlanGenerator.generatePlan({
+      goal: planGoal,
+      activityLevel: planActivity,
+      lengthWeeks: planWeeks,
+      currentWeek: Math.min(planWeeks, Math.max(1, planStartWeek)),
+      age: user?.age,
+      bmi: user?.bmi ?? null,
+      customDailyCalories: !isNaN(customCal) && customCal >= 200 ? customCal : undefined,
+    });
+
+    await sharedReceiveNotificationController.applyGeneratedPlan(
+      accountId,
+      generated.meta,
+      generated.schedules,
+      user?.age,
+    );
+    setShowPlanModal(false);
+    setDayFilter('All');
+  }
+
+  async function handleStepPlanWeek(delta: number) {
+    if (!activePlanMeta) return;
+    if (isGuest) {
+      setGuestModalFeature('personal_plan');
+      return;
+    }
+    const nextWeek = Math.max(
+      1,
+      Math.min(activePlanMeta.lengthWeeks, activePlanMeta.currentWeek + delta),
+    );
+    if (nextWeek === activePlanMeta.currentWeek) return;
+
+    const generated = sharedFitnessPlanGenerator.generatePlan({
+      goal: activePlanMeta.goal as FitnessGoal,
+      activityLevel: activePlanMeta.activityLevel as ActivityLevel,
+      lengthWeeks: activePlanMeta.lengthWeeks,
+      currentWeek: nextWeek,
+      age: user?.age,
+      bmi: user?.bmi ?? null,
+      customDailyCalories: activePlanMeta.recommendedDailyCalories,
+    });
+
+    await sharedReceiveNotificationController.applyGeneratedPlan(
+      accountId,
+      generated.meta,
+      generated.schedules,
+      user?.age,
+    );
+  }
+
+  const livePlanPreview = sharedFitnessPlanGenerator.generatePlan({
+    goal: planGoal,
+    activityLevel: planActivity,
+    lengthWeeks: planWeeks,
+    currentWeek: Math.min(planWeeks, Math.max(1, planStartWeek)),
+    age: user?.age,
+    bmi: user?.bmi ?? null,
+    customDailyCalories: parseInt(planCustomCalories, 10) || undefined,
+  });
+
   // ---------- Settings Modal Handlers ----------
 
   function openSettingsModal() {
@@ -474,7 +582,7 @@ export default function ScheduleScreen(props: ScheduleScreenProps) {
         <View style={styles.guestBanner}>
           <Ionicons name="sparkles-outline" size={15} color={colors.primary} />
           <Text style={styles.guestBannerText}>
-            Guest Preview: Test smart reminders below. Sign up to save your schedule.
+            Guest Preview: Preview smart reminders & schedules. Sign up to save yours.
           </Text>
           <Pressable
             onPress={() => navigateToAuth('SignUp')}
@@ -526,27 +634,6 @@ export default function ScheduleScreen(props: ScheduleScreenProps) {
           )}
         </View>
 
-        {/* Interactive Test Trigger Pills */}
-        <View style={styles.testBar}>
-          <Text style={styles.testBarLabel}>Test trigger:</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.testPillsRow}>
-            {TEST_SCENARIOS.map((sc) => {
-              const active = activeScenario === sc.id;
-              return (
-                <Pressable
-                  key={sc.id}
-                  style={[styles.simPill, active && styles.simPillActive]}
-                  onPress={() => handleSelectScenario(sc.id)}
-                >
-                  <Text style={[styles.simPillText, active && styles.simPillTextActive]}>
-                    {sc.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
-
         {/* All / Unread Filter */}
         <View style={styles.filterTabsRow}>
           <Pressable
@@ -585,7 +672,7 @@ export default function ScheduleScreen(props: ScheduleScreenProps) {
               {inboxFilter === 'unread' ? 'No unread reminders' : 'You are all caught up!'}
             </Text>
             <Text style={styles.emptySub}>
-              Try tapping Skip on a workout below or pick a test trigger above to see Smart Reminders react in real time.
+              Add, complete, or skip workouts below to see Smart Reminders update automatically.
             </Text>
           </View>
         ) : (
@@ -713,6 +800,115 @@ export default function ScheduleScreen(props: ScheduleScreenProps) {
                 </Pressable>
               );
             })}
+          </View>
+        )}
+
+        {/* Personalised Fitness Plan Card (Auto-Generated + Editable) */}
+        <View style={styles.sectionHeaderRow}>
+          <View style={styles.sectionTitleWrap}>
+            <Ionicons name="sparkles-outline" size={18} color={colors.text} />
+            <Text style={styles.sectionTitle}>Personalised Plan</Text>
+          </View>
+          <Pressable onPress={openPlanGeneratorModal}>
+            <Text style={styles.linkText}>
+              {activePlanMeta ? 'Customise Plan' : 'Generate Plan'}
+            </Text>
+          </Pressable>
+        </View>
+
+        {activePlanMeta ? (
+          <View style={styles.planCard}>
+            <View style={styles.planTopRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.planTitle}>
+                  {GOAL_DISPLAY_LABELS[activePlanMeta.goal as FitnessGoal] || activePlanMeta.goal} ·{' '}
+                  {activePlanMeta.lengthWeeks}-Week Plan
+                </Text>
+                <Text style={styles.planSub}>
+                  {ACTIVITY_DISPLAY_LABELS[activePlanMeta.activityLevel as ActivityLevel] ||
+                    activePlanMeta.activityLevel}{' '}
+                  · Target {activePlanMeta.recommendedDailyCalories} kcal/day · Max HR ~
+                  {activePlanMeta.estimatedMaxHr} bpm
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.phasePill,
+                  activePlanMeta.phaseLabel === 'Deload Recovery' && styles.phasePillDeload,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.phasePillText,
+                    activePlanMeta.phaseLabel === 'Deload Recovery' &&
+                      styles.phasePillTextDeload,
+                  ]}
+                >
+                  {activePlanMeta.phaseLabel}
+                </Text>
+              </View>
+            </View>
+
+            {/* Week Stepper (lets user preview & advance across Adaptation -> Progression -> Deload) */}
+            <View style={styles.weekStepperRow}>
+              <Pressable
+                style={[
+                  styles.weekStepBtn,
+                  activePlanMeta.currentWeek <= 1 && styles.weekStepBtnDisabled,
+                ]}
+                onPress={() => handleStepPlanWeek(-1)}
+                disabled={activePlanMeta.currentWeek <= 1}
+              >
+                <Ionicons name="chevron-back" size={16} color={colors.text} />
+              </Pressable>
+
+              <Text style={styles.weekStepLabel}>
+                Week {activePlanMeta.currentWeek} of {activePlanMeta.lengthWeeks}
+              </Text>
+
+              <Pressable
+                style={[
+                  styles.weekStepBtn,
+                  activePlanMeta.currentWeek >= activePlanMeta.lengthWeeks &&
+                    styles.weekStepBtnDisabled,
+                ]}
+                onPress={() => handleStepPlanWeek(1)}
+                disabled={activePlanMeta.currentWeek >= activePlanMeta.lengthWeeks}
+              >
+                <Ionicons name="chevron-forward" size={16} color={colors.text} />
+              </Pressable>
+            </View>
+
+            <Text style={styles.planAdvice}>{activePlanMeta.adviceSummary}</Text>
+
+            <View style={styles.planTipsBox}>
+              {activePlanMeta.tips.map((tip) => (
+                <View key={tip} style={styles.planTipRow}>
+                  <Ionicons name="checkmark-circle" size={14} color={colors.primary} />
+                  <Text style={styles.planTipText}>{tip}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : (
+          <View style={styles.planEmptyCard}>
+            <View style={styles.planEmptyTop}>
+              <View style={styles.planEmptyIcon}>
+                <Ionicons name="fitness-outline" size={20} color="#FFFFFF" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.planEmptyTitle}>
+                  Auto-Generate a Plan for Your Goal
+                </Text>
+                <Text style={styles.planEmptySub}>
+                  Build a tailored 2–12 week schedule from your goal, activity level, age & BMI with automatic rest days — then edit any workout yourself.
+                </Text>
+              </View>
+            </View>
+            <Pressable style={styles.planGenerateBtn} onPress={openPlanGeneratorModal}>
+              <Ionicons name="sparkles" size={15} color="#FFFFFF" />
+              <Text style={styles.planGenerateBtnText}>Generate Personalised Plan</Text>
+            </Pressable>
           </View>
         )}
 
@@ -902,6 +1098,136 @@ export default function ScheduleScreen(props: ScheduleScreenProps) {
           </Text>
         </View>
       </ScrollView>
+
+      {/* Generate / Customise Personalised Fitness Plan Modal */}
+      <Modal
+        visible={showPlanModal}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowPlanModal(false)}
+      >
+        <SafeAreaView style={styles.modalRoot} edges={['top', 'left', 'right', 'bottom']}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Personalised Plan Generator</Text>
+            <Pressable onPress={() => setShowPlanModal(false)} hitSlop={10}>
+              <Ionicons name="close" size={22} color={colors.text} />
+            </Pressable>
+          </View>
+
+          <ScrollView contentContainerStyle={styles.modalBody}>
+            <Text style={styles.fieldLabel}>Fitness Goal</Text>
+            <View style={styles.chipWrap}>
+              {GOAL_OPTIONS.map((g) => {
+                const active = planGoal === g;
+                return (
+                  <Pressable
+                    key={g}
+                    style={[styles.chip, active && styles.chipActive]}
+                    onPress={() => {
+                      setPlanGoal(g);
+                      setPlanCustomCalories(
+                        String(
+                          sharedFitnessPlanGenerator.recommendDailyCalories(
+                            g,
+                            planActivity,
+                            user?.bmi ?? null,
+                          ),
+                        ),
+                      );
+                    }}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                      {GOAL_DISPLAY_LABELS[g]}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text style={styles.fieldLabel}>Activity Level</Text>
+            <View style={styles.chipWrap}>
+              {ACTIVITY_OPTIONS.map((lvl) => {
+                const active = planActivity === lvl;
+                return (
+                  <Pressable
+                    key={lvl}
+                    style={[styles.chip, active && styles.chipActive]}
+                    onPress={() => {
+                      setPlanActivity(lvl);
+                      setPlanCustomCalories(
+                        String(
+                          sharedFitnessPlanGenerator.recommendDailyCalories(
+                            planGoal,
+                            lvl,
+                            user?.bmi ?? null,
+                          ),
+                        ),
+                      );
+                    }}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                      {ACTIVITY_DISPLAY_LABELS[lvl]}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text style={styles.fieldLabel}>Plan Length</Text>
+            <View style={styles.chipWrap}>
+              {PLAN_LENGTH_OPTIONS.map((wks) => {
+                const active = planWeeks === wks;
+                return (
+                  <Pressable
+                    key={wks}
+                    style={[styles.chip, active && styles.chipActive]}
+                    onPress={() => {
+                      setPlanWeeks(wks);
+                      if (planStartWeek > wks) setPlanStartWeek(1);
+                    }}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                      {wks} Weeks
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <Text style={styles.fieldLabel}>Daily Active Calorie Target (kcal)</Text>
+            <TextInput
+              style={styles.input}
+              keyboardType="numeric"
+              value={planCustomCalories}
+              onChangeText={setPlanCustomCalories}
+              placeholder="e.g. 650"
+            />
+
+            {/* Live Generator Preview Box */}
+            <View style={styles.previewBox}>
+              <Text style={styles.previewBoxTitle}>
+                Preview · {livePlanPreview.schedules.filter((s) => s.category !== 'Rest').length}{' '}
+                workouts + Rest Day · {livePlanPreview.meta.phaseLabel}
+              </Text>
+              <Text style={styles.previewBoxSub}>
+                {livePlanPreview.meta.adviceSummary}
+              </Text>
+              {livePlanPreview.schedules.map((s) => (
+                <Text key={`${s.day}-${s.title}`} style={styles.previewLine}>
+                  • {s.day} ({s.time}): {s.title} — {s.durationMinutes} min ({s.intensity})
+                </Text>
+              ))}
+            </View>
+
+            <View style={{ marginTop: 8 }}>
+              <PrimaryButton
+                label="Generate & Apply to Schedule"
+                onPress={handleGenerateAndApplyPlan}
+              />
+            </View>
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
 
       {/* Add / Edit Workout Schedule Modal */}
       <Modal
@@ -1331,6 +1657,40 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.textMuted,
   },
+  playDemoBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#12B76A',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  playDemoBtnActive: {
+    backgroundColor: '#D92D20',
+  },
+  playDemoBtnText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  demoStatusBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F3F4F6',
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  demoStatusText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.text,
+  },
   testPillsRow: {
     gap: 6,
   },
@@ -1744,5 +2104,169 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     backgroundColor: colors.border,
+  },
+  planCard: {
+    backgroundColor: '#F9FAFB',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 14,
+    gap: 10,
+  },
+  planTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  planTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  planSub: {
+    fontSize: 11,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  phasePill: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  phasePillDeload: {
+    backgroundColor: '#ECFDF3',
+    borderWidth: 1,
+    borderColor: '#A6F4C5',
+  },
+  phasePillText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  phasePillTextDeload: {
+    color: '#027A48',
+  },
+  weekStepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  weekStepBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  weekStepBtnDisabled: {
+    opacity: 0.35,
+  },
+  weekStepLabel: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  planAdvice: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: colors.text,
+  },
+  planTipsBox: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 10,
+    gap: 6,
+  },
+  planTipRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+  },
+  planTipText: {
+    flex: 1,
+    fontSize: 11,
+    lineHeight: 16,
+    color: colors.textMuted,
+  },
+  planEmptyCard: {
+    backgroundColor: '#F9FAFB',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 14,
+    gap: 12,
+  },
+  planEmptyTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  planEmptyIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  planEmptyTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  planEmptySub: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  planGenerateBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: colors.primary,
+    height: 40,
+    borderRadius: 12,
+  },
+  planGenerateBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  previewBox: {
+    backgroundColor: '#F9FAFB',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 12,
+    gap: 5,
+    marginTop: 4,
+  },
+  previewBoxTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  previewBoxSub: {
+    fontSize: 12,
+    lineHeight: 17,
+    color: colors.textMuted,
+    marginBottom: 4,
+  },
+  previewLine: {
+    fontSize: 12,
+    color: colors.text,
+    fontWeight: '500',
   },
 });

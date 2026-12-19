@@ -6,6 +6,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -171,7 +172,39 @@ export default function HomeScreen(props: HomeScreenProps) {
   }
 
   // Confirm log out and go back to WelcomeScreen
+  async function performLogout() {
+    const ok = await logoutController.logout(user?.accountId);
+    if (!ok) {
+      if (Platform.OS === 'web') {
+        window.alert('Log Out Failed. Please try again.');
+      } else {
+        Alert.alert('Log Out Failed', 'Please try again.');
+      }
+      return;
+    }
+
+    const rootNav = navigation?.getParent?.() ?? navigation;
+    if (rootNav?.reset) {
+      rootNav.reset({
+        index: 0,
+        routes: [{ name: 'Welcome' }],
+      });
+    } else if (rootNav?.navigate) {
+      rootNav.navigate('Welcome');
+    }
+  }
+
   function handleLogout() {
+    if (Platform.OS === 'web') {
+      if (
+        typeof window === 'undefined' ||
+        window.confirm('Are you sure you want to log out of ClubFit?')
+      ) {
+        void performLogout();
+      }
+      return;
+    }
+
     Alert.alert(
       'Log Out',
       'Are you sure you want to log out of ClubFit?',
@@ -180,21 +213,8 @@ export default function HomeScreen(props: HomeScreenProps) {
         {
           text: 'Log Out',
           style: 'destructive',
-          onPress: async () => {
-            const ok = await logoutController.logout(user?.accountId);
-            if (!ok) {
-              Alert.alert('Log Out Failed', 'Please try again.');
-              return;
-            }
-
-            if (navigation?.reset) {
-              navigation.reset({
-                index: 0,
-                routes: [{ name: 'Welcome' }],
-              });
-            } else if (navigation?.navigate) {
-              navigation.navigate('Welcome');
-            }
+          onPress: () => {
+            void performLogout();
           },
         },
       ],

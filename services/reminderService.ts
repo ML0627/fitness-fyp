@@ -93,10 +93,25 @@ export interface SmartReminderSettingsDTO {
   positivePraiseEnabled: boolean;
 }
 
+export interface ActivePlanMetaDTO {
+  goal: string;
+  activityLevel: string;
+  lengthWeeks: 2 | 4 | 8 | 12;
+  currentWeek: number;
+  phaseLabel: 'Adaptation' | 'Progression' | 'Deload Recovery';
+  estimatedMaxHr: number;
+  recommendedDailyCalories: number;
+  lowImpactApplied: boolean;
+  adviceSummary: string;
+  tips: string[];
+  generatedAt: string;
+}
+
 export interface LocalReminderBundleDTO {
   schedules: WorkoutScheduleDTO[];
   settings: SmartReminderSettingsDTO;
   reminders: ReminderNotificationDTO[];
+  activePlanMeta?: ActivePlanMetaDTO;
   todayCaloriesLogged: number;
   todayMinutesLogged: number;
   recentPeakHeartRate: number;

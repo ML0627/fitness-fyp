@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import {
   Alert,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -141,7 +142,39 @@ export default function ProfileScreen(props: ProfileScreenProps) {
   }
 
   // Use Case #21: Confirm log out and go back to WelcomeScreen
+  async function performLogout() {
+    const ok = await logoutController.logout(user?.accountId);
+    if (!ok) {
+      if (Platform.OS === 'web') {
+        window.alert('Log Out Failed. Please try again.');
+      } else {
+        Alert.alert('Log Out Failed', 'Please try again.');
+      }
+      return;
+    }
+
+    const rootNav = navigation?.getParent?.() ?? navigation;
+    if (rootNav?.reset) {
+      rootNav.reset({
+        index: 0,
+        routes: [{ name: 'Welcome' }],
+      });
+    } else if (rootNav?.navigate) {
+      rootNav.navigate('Welcome');
+    }
+  }
+
   function handleLogout() {
+    if (Platform.OS === 'web') {
+      if (
+        typeof window === 'undefined' ||
+        window.confirm('Are you sure you want to log out of ClubFit?')
+      ) {
+        void performLogout();
+      }
+      return;
+    }
+
     Alert.alert(
       'Log Out',
       'Are you sure you want to log out of ClubFit?',
@@ -150,21 +183,8 @@ export default function ProfileScreen(props: ProfileScreenProps) {
         {
           text: 'Log Out',
           style: 'destructive',
-          onPress: async () => {
-            const ok = await logoutController.logout(user?.accountId);
-            if (!ok) {
-              Alert.alert('Log Out Failed', 'Please try again.');
-              return;
-            }
-
-            if (navigation?.reset) {
-              navigation.reset({
-                index: 0,
-                routes: [{ name: 'Welcome' }],
-              });
-            } else if (navigation?.navigate) {
-              navigation.navigate('Welcome');
-            }
+          onPress: () => {
+            void performLogout();
           },
         },
       ],

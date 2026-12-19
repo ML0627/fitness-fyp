@@ -17,6 +17,7 @@
 //     - Deterministic daily notificationIds (YYYY-MM-DD) for deduplication
 //     - Quiet hours check (default 22:00 - 06:30)
 import {
+  ActivePlanMetaDTO,
   LocalReminderBundleDTO,
   ScheduleCategoryDTO,
   ScheduleStatusDTO,
@@ -807,6 +808,40 @@ export class ReceiveNotificationController {
   }
 
   // ---------- Settings & Interactive Test Scenarios ----------
+
+  async getActivePlanMeta(accountId: string): Promise<ActivePlanMetaDTO | undefined> {
+    const state = await this.loadAccountState(accountId);
+    return state.activePlanMeta ? { ...state.activePlanMeta } : undefined;
+  }
+
+  async applyGeneratedPlan(
+    accountId: string,
+    planMeta: ActivePlanMetaDTO,
+    generatedSchedules: Omit<WorkoutScheduleItem, 'id' | 'accountId' | 'status'>[],
+    userAge?: number,
+  ): Promise<void> {
+    const id = this.normalizeAccountId(accountId);
+    const state = await this.loadAccountState(id);
+    const now = Date.now();
+
+    state.schedules = generatedSchedules.map((s, idx) => ({
+      ...s,
+      id: `sch_plan_${now}_${idx}`,
+      accountId: id,
+      status: 'planned',
+    }));
+    state.activePlanMeta = { ...planMeta };
+    state.settings.dailyCalorieTarget = planMeta.recommendedDailyCalories;
+    state.restDayActive = false;
+    state.simulatedScenario = 'auto';
+
+    // Reset dismissed reminders so Smart Reminders re-evaluate cleanly for the new plan
+    await ReminderNotification.saveReminders(id, []);
+    await this.saveState(id);
+    await syncReminderSettingsRemote(state.settings).catch(() => {});
+    await this.getDueReminders(id, userAge);
+    this.notify();
+  }
 
   async getSettings(accountId: string): Promise<SmartReminderSettings> {
     const state = await this.loadAccountState(accountId);

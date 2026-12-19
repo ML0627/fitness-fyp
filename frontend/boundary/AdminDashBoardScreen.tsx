@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StatusBar,
@@ -29,7 +30,39 @@ export default function AdminDashboardScreen({
 }: AdminDashboardScreenProps) {
   const adminAccount = route?.params?.account;
 
+  const performLogout = async () => {
+    const ok = await logoutController.logout(adminAccount?.accountId);
+    if (!ok) {
+      if (Platform.OS === 'web') {
+        window.alert('Log Out Failed. Please try again.');
+      } else {
+        Alert.alert('Log Out Failed', 'Please try again.');
+      }
+      return;
+    }
+
+    const rootNav = navigation?.getParent?.() ?? navigation;
+    if (rootNav?.reset) {
+      rootNav.reset({
+        index: 0,
+        routes: [{ name: 'Welcome' }],
+      });
+    } else if (rootNav?.navigate) {
+      rootNav.navigate('Welcome');
+    }
+  };
+
   const handleLogout = () => {
+    if (Platform.OS === 'web') {
+      if (
+        typeof window === 'undefined' ||
+        window.confirm('Are you sure you want to log out of the Admin Dashboard?')
+      ) {
+        void performLogout();
+      }
+      return;
+    }
+
     Alert.alert(
       'Log Out',
       'Are you sure you want to log out of the Admin Dashboard?',
@@ -38,21 +71,8 @@ export default function AdminDashboardScreen({
         {
           text: 'Log Out',
           style: 'destructive',
-          onPress: async () => {
-            const ok = await logoutController.logout(adminAccount?.accountId);
-            if (!ok) {
-              Alert.alert('Log Out Failed', 'Please try again.');
-              return;
-            }
-
-            if (navigation?.reset) {
-              navigation.reset({
-                index: 0,
-                routes: [{ name: 'Welcome' }],
-              });
-            } else if (navigation?.navigate) {
-              navigation.navigate('Welcome');
-            }
+          onPress: () => {
+            void performLogout();
           },
         },
       ],
