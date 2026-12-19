@@ -8,24 +8,20 @@
 //   - isRead : boolean
 //   + fetchDueReminders(accountId: string) : Promise<ReminderNotification[]>
 //
-// Currently uses local AsyncStorage (per accountId) so everything works offline and can be
-// verified immediately; swapping to Firestore later only requires updating the storage helpers below.
-import AsyncStorage from '@react-native-async-storage/async-storage';
+// Delegates persistence/fetching to services/reminderService.ts so switching from local
+// AsyncStorage to the Flask/Firestore backend requires changing only USE_REMOTE_REMINDER_API.
+import {
+  ReminderActionTypeDTO,
+  ReminderCategoryDTO,
+  ReminderNotificationDTO,
+  ReminderSeverityDTO,
+  fetchDueRemindersFromSource,
+  saveRemindersToLocalSource,
+} from '../../services/reminderService';
 
-export type SmartReminderCategory =
-  | 'overworked'
-  | 'underperforming'
-  | 'skipping_workout'
-  | 'scheduled'
-  | 'recovery';
-
-export type SmartReminderSeverity = 'danger' | 'warning' | 'info' | 'success';
-
-export type SmartReminderActionType =
-  | 'start_workout'
-  | 'schedule_rest'
-  | 'reschedule_workout'
-  | 'view_schedule';
+export type SmartReminderCategory = ReminderCategoryDTO;
+export type SmartReminderSeverity = ReminderSeverityDTO;
+export type SmartReminderActionType = ReminderActionTypeDTO;
 
 export interface ReminderNotificationParams {
   notificationId: string;
@@ -33,7 +29,6 @@ export interface ReminderNotificationParams {
   message: string;
   scheduledTime: string;
   isRead?: boolean;
-  // Extra metadata for richer Smart Reminder UI while preserving UML fields
   title?: string;
   category?: SmartReminderCategory;
   severity?: SmartReminderSeverity;
@@ -42,28 +37,7 @@ export interface ReminderNotificationParams {
   actionType?: SmartReminderActionType;
   relatedScheduleId?: string;
   isDismissed?: boolean;
-}
-
-export interface ReminderNotificationJson {
-  notificationId: string;
-  accountId: string;
-  message: string;
-  scheduledTime: string;
-  isRead: boolean;
-  title?: string;
-  category?: SmartReminderCategory;
-  severity?: SmartReminderSeverity;
-  triggerReason?: string;
-  actionLabel?: string;
-  actionType?: SmartReminderActionType;
-  relatedScheduleId?: string;
-  isDismissed?: boolean;
-}
-
-const STORAGE_PREFIX = 'clubfit_reminders_v1_';
-
-function storageKeyFor(accountId: string): string {
-  return STORAGE_PREFIX + (accountId || 'guest');
+  createdAt?: string;
 }
 
 export class ReminderNotification {
@@ -74,7 +48,7 @@ export class ReminderNotification {
   private scheduledTime: string;
   private isRead: boolean;
 
-  // Extended smart-reminder metadata
+  // Extended Smart Reminder metadata (matches ReminderNotificationDTO)
   title: string;
   category: SmartReminderCategory;
   severity: SmartReminderSeverity;
@@ -83,8 +57,9 @@ export class ReminderNotification {
   actionType: SmartReminderActionType;
   relatedScheduleId?: string;
   isDismissed: boolean;
+  createdAt: string;
 
-  // In-memory cache per accountId for instant reads
+  // In-memory cache per accountId for synchronous tab/badge reads
   private static cache: Record<string, ReminderNotification[]> = {};
 
   constructor(params: ReminderNotificationParams) {
@@ -95,16 +70,16 @@ export class ReminderNotification {
     this.isRead = Boolean(params.isRead);
 
     this.title = params.title ?? 'Smart Reminder';
-    this.category = params.category ?? 'scheduled';
+    this.category = params.category ?? 'upcoming_workout';
     this.severity = params.severity ?? 'info';
     this.triggerReason = params.triggerReason ?? '';
     this.actionLabel = params.actionLabel ?? 'View Schedule';
     this.actionType = params.actionType ?? 'view_schedule';
     this.relatedScheduleId = params.relatedScheduleId;
     this.isDismissed = Boolean(params.isDismissed);
+    this.createdAt = params.createdAt ?? new Date().toISOString();
   }
 
-  // Getters matching UML private attributes
   getNotificationId(): string {
     return this.notificationId;
   }
@@ -129,7 +104,7 @@ export class ReminderNotification {
     this.isRead = read;
   }
 
-  toJson(): ReminderNotificationJson {
+  toDto(): ReminderNotificationDTO {
     return {
       notificationId: this.notificationId,
       accountId: this.accountId,
@@ -144,57 +119,41 @@ export class ReminderNotification {
       actionType: this.actionType,
       relatedScheduleId: this.relatedScheduleId,
       isDismissed: this.isDismissed,
+      createdAt: this.createdAt,
     };
   }
 
-  static fromJson(json: ReminderNotificationJson): ReminderNotification {
-    return new ReminderNotification(json);
+  static fromDto(dto: ReminderNotificationDTO): ReminderNotification {
+    return new ReminderNotification(dto);
   }
 
   // Exact UML Entity method: +fetchDueReminders(string accountId) : List<ReminderNotification>
-  // Fetches all non-dismissed due reminders for the given accountId from local storage.
   static async fetchDueReminders(accountId: string): Promise<ReminderNotification[]> {
-    const key = storageKeyFor(accountId);
-
+    const key = accountId || 'guest';
     if (ReminderNotification.cache[key]) {
       return ReminderNotification.cache[key].filter((r) => !r.isDismissed);
     }
 
-    try {
-      const raw = await AsyncStorage.getItem(key);
-      if (raw) {
-        const parsed = JSON.parse(raw) as ReminderNotificationJson[];
-        if (Array.isArray(parsed)) {
-          const list = parsed.map((item) => ReminderNotification.fromJson(item));
-          ReminderNotification.cache[key] = list;
-          return list.filter((r) => !r.isDismissed);
-        }
-      }
-    } catch {
-      // Fall back to empty list on read failure
-    }
-
-    ReminderNotification.cache[key] = [];
-    return [];
+    const dtos = await fetchDueRemindersFromSource(key);
+    const list = dtos.map((d) => ReminderNotification.fromDto(d));
+    ReminderNotification.cache[key] = list;
+    return list.filter((r) => !r.isDismissed);
   }
 
-  // Local persistence helper (replace with Firestore write when database is wired)
   static async saveReminders(
     accountId: string,
     reminders: ReminderNotification[],
   ): Promise<void> {
-    const key = storageKeyFor(accountId);
+    const key = accountId || 'guest';
     ReminderNotification.cache[key] = reminders;
-    try {
-      const serialized = reminders.map((r) => r.toJson());
-      await AsyncStorage.setItem(key, JSON.stringify(serialized));
-    } catch {
-      // Keep in-memory cache even if storage fails
-    }
+    await saveRemindersToLocalSource(
+      key,
+      reminders.map((r) => r.toDto()),
+    );
   }
 
   static getCachedReminders(accountId: string): ReminderNotification[] {
-    const key = storageKeyFor(accountId);
+    const key = accountId || 'guest';
     return (ReminderNotification.cache[key] ?? []).filter((r) => !r.isDismissed);
   }
 }

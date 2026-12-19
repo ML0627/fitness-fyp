@@ -380,10 +380,14 @@ export default function HomeScreen(props: HomeScreenProps) {
                 name={
                   topReminder.category === 'overworked'
                     ? 'bed-outline'
+                    : topReminder.category === 'missed_session'
+                    ? 'time-outline'
                     : topReminder.category === 'skipping_workout'
                     ? 'alert-circle-outline'
                     : topReminder.category === 'underperforming'
                     ? 'trending-down-outline'
+                    : topReminder.category === 'goal_achieved'
+                    ? 'trophy-outline'
                     : 'notifications-outline'
                 }
                 size={19}

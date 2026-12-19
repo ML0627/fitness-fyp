@@ -22,6 +22,7 @@ import {
 } from '../control/GuestController';
 import {
   ScheduleCategory,
+  SmartReminderScenario,
   SmartReminderSettings,
   WEEK_DAYS,
   WeekDay,
@@ -51,13 +52,16 @@ const CATEGORIES: ScheduleCategory[] = ['Cardio', 'Strength', 'Mobility', 'Rest'
 const INTENSITIES: WorkoutIntensity[] = ['Light', 'Moderate', 'High'];
 
 const TEST_SCENARIOS: {
-  id: 'auto' | 'overworked' | 'underperforming' | 'skipping';
+  id: SmartReminderScenario;
   label: string;
 }[] = [
   { id: 'auto', label: 'Auto' },
+  { id: 'upcoming', label: 'Upcoming' },
+  { id: 'goal_hit', label: 'Goal Hit' },
+  { id: 'missed_session', label: 'Missed' },
   { id: 'overworked', label: 'Overworked' },
-  { id: 'underperforming', label: 'Underperforming' },
-  { id: 'skipping', label: 'Skip Workout' },
+  { id: 'underperforming', label: 'Behind' },
+  { id: 'skipping', label: 'Skip' },
 ];
 
 export default function ScheduleScreen(props: ScheduleScreenProps) {
@@ -70,11 +74,17 @@ export default function ScheduleScreen(props: ScheduleScreenProps) {
   const [reminders, setReminders] = useState<ReminderNotification[]>([]);
   const [schedules, setSchedules] = useState<WorkoutScheduleItem[]>([]);
   const [settings, setSettings] = useState<SmartReminderSettings>({
+    accountId,
     dailyCalorieTarget: 600,
     maxConsecutiveHardDays: 3,
+    upcomingLeadMinutes: 30,
+    missedGraceMinutes: 60,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '06:30',
     overworkedAlertEnabled: true,
     underperformingAlertEnabled: true,
     skipGuardEnabled: true,
+    positivePraiseEnabled: true,
   });
   const [summary, setSummary] = useState<{
     completedCount: number;
@@ -83,7 +93,7 @@ export default function ScheduleScreen(props: ScheduleScreenProps) {
     highIntensityCount: number;
     todayCaloriesLogged: number;
     dailyCalorieTarget: number;
-    loadStatus: 'Overworked' | 'Behind Goal' | 'Balanced' | 'Recovery';
+    loadStatus: 'Overworked' | 'Behind Goal' | 'Goal Hit' | 'Balanced' | 'Recovery';
   }>({
     completedCount: 0,
     totalPlannedCount: 0,
@@ -94,9 +104,7 @@ export default function ScheduleScreen(props: ScheduleScreenProps) {
     loadStatus: 'Balanced',
   });
 
-  const [activeScenario, setActiveScenario] = useState<
-    'auto' | 'overworked' | 'underperforming' | 'skipping'
-  >('auto');
+  const [activeScenario, setActiveScenario] = useState<SmartReminderScenario>('auto');
   const [inboxFilter, setInboxFilter] = useState<'all' | 'unread'>('all');
   const [dayFilter, setDayFilter] = useState<'All' | WeekDay>('All');
 
@@ -121,7 +129,10 @@ export default function ScheduleScreen(props: ScheduleScreenProps) {
 
   const loadAll = useCallback(async () => {
     // Call UML Boundary method: ReceiveNotification.viewReminders(accountId)
-    const due = await sharedReceiveNotificationBoundary.viewReminders(accountId);
+    const due = await sharedReceiveNotificationBoundary.viewReminders(
+      accountId,
+      user?.age,
+    );
     const [sch, cfg, sum, state] = await Promise.all([
       sharedReceiveNotificationController.getSchedules(accountId),
       sharedReceiveNotificationController.getSettings(accountId),
@@ -231,9 +242,7 @@ export default function ScheduleScreen(props: ScheduleScreenProps) {
     await sharedReceiveNotificationController.markAllAsRead(accountId);
   }
 
-  async function handleSelectScenario(
-    scenario: 'auto' | 'overworked' | 'underperforming' | 'skipping',
-  ) {
+  async function handleSelectScenario(scenario: SmartReminderScenario) {
     setActiveScenario(scenario);
     await sharedReceiveNotificationController.setTestScenario(accountId, scenario);
   }
@@ -612,21 +621,29 @@ export default function ScheduleScreen(props: ScheduleScreenProps) {
               const badgeText =
                 rem.category === 'overworked'
                   ? 'OVERWORKED · REST'
+                  : rem.category === 'missed_session'
+                  ? 'MISSED SESSION'
                   : rem.category === 'skipping_workout'
                   ? 'SKIP GUARD'
                   : rem.category === 'underperforming'
                   ? 'UNDERPERFORMING'
+                  : rem.category === 'goal_achieved'
+                  ? 'GOAL ACHIEVED'
                   : rem.category === 'recovery'
                   ? 'RECOVERY'
-                  : 'DUE SCHEDULE';
+                  : 'UPCOMING WORKOUT';
 
               const iconName: keyof typeof Ionicons.glyphMap =
                 rem.category === 'overworked'
                   ? 'bed-outline'
+                  : rem.category === 'missed_session'
+                  ? 'time-outline'
                   : rem.category === 'skipping_workout'
                   ? 'alert-circle-outline'
                   : rem.category === 'underperforming'
                   ? 'trending-down-outline'
+                  : rem.category === 'goal_achieved'
+                  ? 'trophy-outline'
                   : rem.category === 'recovery'
                   ? 'leaf-outline'
                   : 'alarm-outline';

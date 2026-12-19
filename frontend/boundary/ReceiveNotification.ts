@@ -21,8 +21,11 @@ export class ReceiveNotification {
   }
 
   // Exact UML Boundary method: +viewReminders(string accountId) : List<ReminderNotification>
-  async viewReminders(accountId: string): Promise<ReminderNotification[]> {
-    return this.controller.getDueReminders(accountId);
+  async viewReminders(
+    accountId: string,
+    userAge?: number,
+  ): Promise<ReminderNotification[]> {
+    return this.controller.getDueReminders(accountId, userAge);
   }
 }
 
