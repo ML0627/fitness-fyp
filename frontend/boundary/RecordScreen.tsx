@@ -20,6 +20,7 @@ import {
   GuestRestrictedFeature,
   guestController,
 } from '../control/GuestController';
+import { sharedReceiveNotificationController } from '../control/ReceiveNotificationController';
 import { RecordController, WorkoutTypeOption } from '../control/RecordController';
 import { Account } from '../entity/Account';
 import { colors } from '../theme/colors';
@@ -253,6 +254,14 @@ export default function RecordScreen(props: RecordScreenProps) {
     });
 
     if (result.ok) {
+      sharedReceiveNotificationController.recordCompletedWorkout(
+        route?.params?.user?.accountId || 'guest',
+        {
+          type: selectedType.name,
+          durationMinutes: mins,
+          caloriesBurned: liveCalories,
+        },
+      );
       Alert.alert(
         'Workout Saved! 🏆',
         result.message +
@@ -295,6 +304,14 @@ export default function RecordScreen(props: RecordScreenProps) {
     });
 
     if (result.ok) {
+      sharedReceiveNotificationController.recordCompletedWorkout(
+        route?.params?.user?.accountId || 'guest',
+        {
+          type: selectedType.name,
+          durationMinutes: durationNum,
+          caloriesBurned: cals,
+        },
+      );
       Alert.alert(
         'Activity Logged! 🌟',
         'Successfully logged ' + durationNum + ' mins of ' + selectedType.name + ' (~' + cals + ' kcal).',

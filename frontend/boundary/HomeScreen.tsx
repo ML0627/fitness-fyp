@@ -2,7 +2,8 @@
 // Controller used: HomeController.ts
 // Navigates to: ProfileScreen (top-left avatar), Record tab (recommended workout), WelcomeScreen (logout)
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -19,8 +20,11 @@ import {
 } from '../control/GuestController';
 import { HomeController } from '../control/HomeController';
 import { LogoutController } from '../control/LogoutController';
+import { sharedReceiveNotificationController } from '../control/ReceiveNotificationController';
 import { Account } from '../entity/Account';
+import { ReminderNotification } from '../entity/ReminderNotification';
 import { colors } from '../theme/colors';
+import { sharedReceiveNotificationBoundary } from './ReceiveNotification';
 import GuestSignUpModal from './components/GuestSignUpModal';
 import PrimaryButton from './components/PrimaryButton';
 import ProfileSetupModal from './components/ProfileSetupModal';
@@ -46,9 +50,33 @@ export default function HomeScreen(props: HomeScreenProps) {
   const [promptedUserId, setPromptedUserId] = useState<string | null>(null);
   const [guestModalFeature, setGuestModalFeature] =
     useState<GuestRestrictedFeature | null>(null);
+  const [dueReminders, setDueReminders] = useState<ReminderNotification[]>([]);
 
   const isGuest = guestController.isGuest(user, route?.params?.isGuest);
   const guestTeaserFeatures = guestController.getHomeTeaserFeatures();
+  const accountId = user?.accountId || 'guest';
+
+  const loadDueReminders = useCallback(async () => {
+    const list = await sharedReceiveNotificationBoundary.viewReminders(accountId);
+    setDueReminders(list);
+  }, [accountId]);
+
+  useEffect(() => {
+    loadDueReminders();
+    const unsub = sharedReceiveNotificationController.subscribe(() => {
+      loadDueReminders();
+    });
+    return unsub;
+  }, [loadDueReminders]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadDueReminders();
+    }, [loadDueReminders]),
+  );
+
+  const topReminder = dueReminders[0];
+  const unreadReminderCount = dueReminders.filter((r) => !r.getIsRead()).length;
 
   function navigateToAuth(screen: 'SignUp' | 'Login') {
     setGuestModalFeature(null);
@@ -330,6 +358,65 @@ export default function HomeScreen(props: HomeScreenProps) {
               </Pressable>
             ) : null}
           </View>
+        )}
+
+        {/* Smart Reminder Alert Banner (from ReceiveNotification.viewReminders) */}
+        {topReminder && (
+          <Pressable
+            style={[
+              styles.smartBanner,
+              topReminder.severity === 'danger'
+                ? styles.smartBannerDanger
+                : topReminder.severity === 'warning'
+                ? styles.smartBannerWarn
+                : topReminder.severity === 'success'
+                ? styles.smartBannerOk
+                : styles.smartBannerInfo,
+            ]}
+            onPress={() => navigation?.navigate?.('Schedule')}
+          >
+            <View style={styles.smartBannerIconWrap}>
+              <Ionicons
+                name={
+                  topReminder.category === 'overworked'
+                    ? 'bed-outline'
+                    : topReminder.category === 'skipping_workout'
+                    ? 'alert-circle-outline'
+                    : topReminder.category === 'underperforming'
+                    ? 'trending-down-outline'
+                    : 'notifications-outline'
+                }
+                size={19}
+                color={
+                  topReminder.severity === 'danger'
+                    ? '#B42318'
+                    : topReminder.severity === 'warning'
+                    ? '#B54708'
+                    : topReminder.severity === 'success'
+                    ? '#027A48'
+                    : colors.primary
+                }
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={styles.smartBannerTopRow}>
+                <Text style={styles.smartBannerTitle} numberOfLines={1}>
+                  {topReminder.title}
+                </Text>
+                {unreadReminderCount > 0 && (
+                  <View style={styles.smartBannerCount}>
+                    <Text style={styles.smartBannerCountText}>
+                      {unreadReminderCount}
+                    </Text>
+                  </View>
+                )}
+              </View>
+              <Text style={styles.smartBannerMsg} numberOfLines={2}>
+                {topReminder.getMessage()}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </Pressable>
         )}
 
         {/* Daily Stats Overview */}
@@ -917,5 +1004,68 @@ const styles = StyleSheet.create({
   },
   teaserPillTextLocked: {
     color: colors.textMuted,
+  },
+  smartBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 13,
+  },
+  smartBannerDanger: {
+    backgroundColor: '#FEF3F2',
+    borderColor: '#FECDCA',
+  },
+  smartBannerWarn: {
+    backgroundColor: '#FFFAEB',
+    borderColor: '#FEDF89',
+  },
+  smartBannerOk: {
+    backgroundColor: '#ECFDF3',
+    borderColor: '#A6F4C5',
+  },
+  smartBannerInfo: {
+    backgroundColor: '#F9FAFB',
+    borderColor: colors.border,
+  },
+  smartBannerIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  smartBannerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  smartBannerTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.text,
+    flex: 1,
+  },
+  smartBannerCount: {
+    backgroundColor: '#D92D20',
+    borderRadius: 999,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  smartBannerCountText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  smartBannerMsg: {
+    fontSize: 12,
+    color: colors.textMuted,
+    marginTop: 2,
+    lineHeight: 16,
   },
 });
