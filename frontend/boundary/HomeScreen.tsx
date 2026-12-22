@@ -1,9 +1,10 @@
 // # Actor: Registered User / Guest (US #25 Set Fitness Goals, US #49 Guest Home)
 // Boundary Screen: Home tab (Main dashboard)
-// Controller used: HomeController.ts
-// Navigates to: ProfileScreen (top-left avatar), Record tab (recommended workout), WelcomeScreen (logout)
+// Controllers used: HomeController.ts, GuestController.ts, LogoutController.ts
+// Navigates to: ProfileScreen (avatar), Record tab (Start Workout / Quick Start), Club tab, Activity tab, WelcomeScreen (logout)
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Platform,
@@ -19,12 +20,19 @@ import {
   GuestRestrictedFeature,
   guestController,
 } from '../control/GuestController';
-import { HomeController } from '../control/HomeController';
+import {
+  DailyActivityStats,
+  HomeController,
+  RecommendedWorkout,
+} from '../control/HomeController';
 import { LogoutController } from '../control/LogoutController';
+import {
+  MAX_COMPETITIVE_EFFORT_POINTS_PER_DAY,
+  MAX_COMPETITIVE_MINUTES_PER_DAY,
+} from '../control/RecordController';
 import { Account } from '../entity/Account';
 import { colors } from '../theme/colors';
 import GuestSignUpModal from './components/GuestSignUpModal';
-import PrimaryButton from './components/PrimaryButton';
 import ProfileSetupModal from './components/ProfileSetupModal';
 
 interface HomeScreenProps {
@@ -41,6 +49,14 @@ interface HomeScreenProps {
 const homeController = new HomeController();
 const logoutController = new LogoutController();
 
+const GOAL_LABELS: Record<string, string> = {
+  weight_loss: 'Weight Loss',
+  build_muscle: 'Build Muscle',
+  stay_fit: 'Stay Fit',
+  improve_endurance: 'Endurance',
+  increase_strength: 'Strength',
+};
+
 export default function HomeScreen(props: HomeScreenProps) {
   const navigation = props.navigation;
   const route = props.route;
@@ -52,9 +68,15 @@ export default function HomeScreen(props: HomeScreenProps) {
   const [promptedUserId, setPromptedUserId] = useState<string | null>(null);
   const [guestModalFeature, setGuestModalFeature] =
     useState<GuestRestrictedFeature | null>(null);
+  const [dailyStats, setDailyStats] = useState<DailyActivityStats>(() =>
+    homeController.getDailyStats(isGuest ? undefined : route?.params?.user),
+  );
+  const [featuredCompetition, setFeaturedCompetition] = useState(() =>
+    homeController.getFeaturedCompetition(),
+  );
 
   const shouldAutoPromptSetup = !isGuest && Boolean(route?.params?.showProfileSetup);
-  const guestTeaserFeatures = guestController.getHomeTeaserFeatures();
+  const guestTeaserFeatures = guestController.GuestFeatures();
 
   function navigateToAuth(screen: 'SignUp' | 'Login') {
     setGuestModalFeature(null);
@@ -66,12 +88,28 @@ export default function HomeScreen(props: HomeScreenProps) {
     }
   }
 
+  function openParentScreen(screen: string, params?: Record<string, unknown>) {
+    const parentNav = navigation?.getParent?.();
+    if (parentNav?.navigate) {
+      parentNav.navigate(screen, params);
+    } else if (navigation?.navigate) {
+      navigation.navigate(screen, params);
+    }
+  }
+
   useEffect(() => {
     setUser(isGuest ? undefined : route?.params?.user);
     if (isGuest) {
       setSetupVisible(false);
     }
   }, [isGuest, route?.params?.user]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setDailyStats(homeController.getDailyStats(user));
+      setFeaturedCompetition(homeController.getFeaturedCompetition());
+    }, [user]),
+  );
 
   const isProfileIncomplete = Boolean(
     !isGuest &&
@@ -84,7 +122,6 @@ export default function HomeScreen(props: HomeScreenProps) {
         !user.activityLevel),
   );
 
-  // Automatically prompt only newly registered users (first-time account creation) to fill in their fitness profile
   useEffect(() => {
     if (
       shouldAutoPromptSetup &&
@@ -99,65 +136,33 @@ export default function HomeScreen(props: HomeScreenProps) {
 
   function handleProfileSaved(profile: FitnessProfileUpdate) {
     if (user) {
-      setUser(
-        new Account({
-          accountId: user.accountId,
-          email: user.email,
-          username: user.username,
-          gender: profile.gender,
-          age: profile.age,
-          height: profile.height,
-          weight: profile.weight,
-          fitnessGoal: profile.fitnessGoal,
-          activityLevel: profile.activityLevel,
-          pdpaAccepted: user.pdpaAccepted,
-          pdpaAcceptedAt: user.pdpaAcceptedAt,
-          authProvider: user.authProvider,
-          isLoggedIn: user.isLoggedIn,
-          isSuspended: user.isSuspended,
-          isProfilePrivate: user.isProfilePrivate,
-          profileId: user.profileId,
-          dob: user.dob,
-          createdOn: user.createdOn,
-        }),
-      );
+      const updated = new Account({
+        accountId: user.accountId,
+        email: user.email,
+        username: user.username,
+        role: user.role,
+        gender: profile.gender,
+        age: profile.age,
+        height: profile.height,
+        weight: profile.weight,
+        fitnessGoal: profile.fitnessGoal,
+        activityLevel: profile.activityLevel,
+        pdpaAccepted: user.pdpaAccepted,
+        pdpaAcceptedAt: user.pdpaAcceptedAt,
+        authProvider: user.authProvider,
+        isLoggedIn: user.isLoggedIn,
+        isSuspended: user.isSuspended,
+        isProfilePrivate: user.isProfilePrivate,
+        profileId: user.profileId,
+        dob: user.dob,
+        createdOn: user.createdOn,
+      });
+      setUser(updated);
+      setDailyStats(homeController.getDailyStats(updated));
     }
     setSetupVisible(false);
   }
 
-  const userName = user?.username || '—';
-  const userEmail = user?.email || '—';
-
-  // Load daily stats and recommended workouts from HomeController.ts
-  const dailyStats = homeController.getDailyStats(user);
-  const recommendedWorkouts = homeController.getRecommendedWorkouts(user);
-
-  const goalLabels: Record<string, string> = {
-    weight_loss: 'Weight Loss',
-    build_muscle: 'Build Muscle',
-    stay_fit: 'Stay Fit & Healthy',
-    improve_endurance: 'Improve Endurance',
-    increase_strength: 'Strength Training',
-  };
-
-  const activityLabels: Record<string, string> = {
-    sedentary: 'Sedentary',
-    lightly_active: 'Lightly Active',
-    moderately_active: 'Moderately Active',
-    very_active: 'Very Active',
-  };
-
-  let displayGoal = 'Not set';
-  if (user && user.fitnessGoal) {
-    displayGoal = goalLabels[user.fitnessGoal] || user.fitnessGoal;
-  }
-
-  let displayActivity = 'Not set';
-  if (user && user.activityLevel) {
-    displayActivity = activityLabels[user.activityLevel] || user.activityLevel;
-  }
-
-  // Confirm log out and go back to WelcomeScreen
   async function performLogout() {
     const ok = await logoutController.logout(user?.accountId);
     if (!ok) {
@@ -191,91 +196,245 @@ export default function HomeScreen(props: HomeScreenProps) {
       return;
     }
 
-    Alert.alert(
-      'Log Out',
-      'Are you sure you want to log out of ClubFit?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Log Out',
-          style: 'destructive',
-          onPress: () => {
-            void performLogout();
-          },
+    Alert.alert('Log Out', 'Are you sure you want to log out of ClubFit?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Log Out',
+        style: 'destructive',
+        onPress: () => {
+          void performLogout();
         },
-      ],
-    );
+      },
+    ]);
   }
 
-  // Ask the user if they want to start the tapped workout in RecordScreen
-  function handleRoutinePress(title: string, duration: number, cal: number) {
-    Alert.alert(
-      title,
-      'Duration: ' + duration + ' mins\nEstimated Burn: ' + cal + ' kcal\n\nWould you like to start this workout now?',
-      [
-        { text: 'Close', style: 'cancel' },
-        {
-          text: 'Start Workout',
-          onPress: () => {
-            if (navigation?.navigate) {
-              navigation.navigate('Record', { routine: title });
-            }
-          },
-        },
-      ],
-    );
+  function handleQuickStart(workout: RecommendedWorkout) {
+    navigation?.navigate?.('Record', { routine: workout.title });
   }
+
+  const userName = user?.username || 'Athlete';
+  const displayGoal = user?.fitnessGoal
+    ? GOAL_LABELS[user.fitnessGoal] || user.fitnessGoal
+    : null;
+  const recommendedWorkouts = homeController.getRecommendedWorkouts(user);
+
+  const minutesPct = Math.min(
+    100,
+    Math.round(
+      (dailyStats.activeMinutes / Math.max(1, dailyStats.activeMinutesTarget)) * 100,
+    ),
+  );
+  const capPointsUsed = Math.max(
+    0,
+    MAX_COMPETITIVE_EFFORT_POINTS_PER_DAY - dailyStats.dailyPointsRemaining,
+  );
+  const todayDateLabel = new Date().toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+
+  // Shared incomplete-profile nudge (US #25)
+  const renderSetupBanner = () =>
+    isProfileIncomplete ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Complete your fitness profile"
+        style={({ pressed }) => [styles.setupBanner, pressed && styles.pressed]}
+        onPress={() => setSetupVisible(true)}
+      >
+        <View style={styles.setupBannerIcon}>
+          <Ionicons name="person-add-outline" size={18} color="#FFFFFF" />
+        </View>
+        <View style={styles.setupBannerBody}>
+          <Text style={styles.setupBannerTitle}>Complete your fitness profile</Text>
+          <Text style={styles.setupBannerSub}>
+            Add height, weight & goal for personalized calories
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.text} />
+      </Pressable>
+    ) : null;
+
+  // Mini Mon-Sun bar chart pulled from ActivityController (ClubFit monochrome)
+  const renderMiniWeekChart = () => (
+    <View style={styles.weekBarsRow}>
+      {dailyStats.dailyBars.map((bar) => (
+        <View key={bar.day} style={styles.weekBarCol}>
+          <View style={styles.weekBarTrack}>
+            <View
+              style={[
+                styles.weekBarFill,
+                {
+                  height: `${Math.max(bar.heightPercent, 14)}%`,
+                  backgroundColor:
+                    bar.heightPercent > 0
+                      ? bar.active
+                        ? '#000000'
+                        : '#52525B'
+                      : '#E5E7EB',
+                },
+              ]}
+            />
+          </View>
+          <Text style={[styles.weekBarDay, bar.active && styles.weekBarDayActive]}>
+            {bar.day.slice(0, 1)}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+
+  // Clean monochrome 2x2 Quick Start cards
+  const renderSportGrid = () => (
+    <View style={styles.quickGrid}>
+      {recommendedWorkouts.map((w) => (
+        <Pressable
+          key={w.id}
+          accessibilityRole="button"
+          accessibilityLabel={`Start ${w.title}, ${w.pointsPerMin} points per minute`}
+          style={({ pressed }) => [styles.sportGridCard, pressed && styles.pressed]}
+          onPress={() => handleQuickStart(w)}
+        >
+          <View style={styles.quickTop}>
+            <View style={styles.sportIconBox}>
+              <Ionicons name={w.icon} size={19} color={colors.text} />
+            </View>
+            <View style={styles.rateBadge}>
+              <Text style={styles.rateBadgeText}>{w.pointsPerMin} pts/m</Text>
+            </View>
+          </View>
+          <Text style={styles.quickTitle} numberOfLines={1}>
+            {w.title}
+          </Text>
+          <Text style={styles.quickMeta}>
+            {w.durationMinutes} min · ~{w.caloriesEstimate} kcal
+          </Text>
+          <View style={styles.quickFooterRow}>
+            <Text style={styles.quickTag}>{w.intensity}</Text>
+            <Ionicons name="play-circle" size={18} color={colors.primary} />
+          </View>
+        </Pressable>
+      ))}
+    </View>
+  );
+
+  const renderGuestExplore = () => (
+    <View style={styles.cardList}>
+      {guestTeaserFeatures.map((feat) => (
+        <Pressable
+          key={feat.id}
+          accessibilityRole="button"
+          accessibilityLabel={feat.title}
+          style={({ pressed }) => [
+            styles.sportRowCard,
+            !feat.accessible && styles.listCardLocked,
+            pressed && styles.pressed,
+          ]}
+          onPress={() => {
+            if (feat.accessible && feat.targetTab) {
+              navigation?.navigate?.(feat.targetTab);
+            } else if (feat.gatedFeature) {
+              setGuestModalFeature(feat.gatedFeature);
+            }
+          }}
+        >
+          <View
+            style={[
+              styles.sportIconBox,
+              { backgroundColor: feat.accessible ? '#18181B' : '#F3F4F6' },
+            ]}
+          >
+            <Ionicons
+              name={feat.icon}
+              size={19}
+              color={feat.accessible ? '#FFFFFF' : colors.textMuted}
+            />
+          </View>
+          <View style={styles.listInfo}>
+            <Text style={styles.listTitle}>{feat.title}</Text>
+            <Text style={styles.listSub}>{feat.subtitle}</Text>
+          </View>
+          <View
+            style={[
+              styles.pill,
+              feat.accessible ? styles.pillDark : styles.pillMuted,
+            ]}
+          >
+            {!feat.accessible && (
+              <Ionicons name="lock-closed" size={10} color={colors.textMuted} />
+            )}
+            <Text
+              style={[
+                styles.pillText,
+                feat.accessible ? styles.pillTextDark : styles.pillTextMuted,
+              ]}
+            >
+              {feat.badgeText}
+            </Text>
+          </View>
+        </Pressable>
+      ))}
+    </View>
+  );
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      {/* Top Header */}
+      {/* Top Header (>=44pt touch targets) */}
       <View style={styles.header}>
-        <View style={styles.userSection}>
-          <Pressable
-            onPress={() => {
-              const parentNav = navigation?.getParent?.();
-              if (parentNav?.navigate) {
-                parentNav.navigate('Profile', { user, isGuest });
-              } else if (navigation?.navigate) {
-                navigation.navigate('Profile', { user, isGuest });
-              }
-            }}
-            hitSlop={8}
-            style={styles.avatar}
-            accessibilityLabel="Open Profile"
-          >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open Profile"
+          hitSlop={6}
+          onPress={() => openParentScreen('Profile', { user, isGuest })}
+          style={({ pressed }) => [styles.userSection, pressed && styles.pressed]}
+        >
+          <View style={styles.avatar}>
             <Text style={styles.avatarText}>
               {isGuest ? 'G' : userName.slice(0, 2).toUpperCase()}
             </Text>
-          </Pressable>
+          </View>
           <View>
             <Text style={styles.greeting}>
-              {isGuest ? 'Browsing as Guest' : 'Welcome back 👋'}
+              {isGuest ? 'GUEST PREVIEW' : todayDateLabel.toUpperCase()}
             </Text>
             <Text style={styles.userName}>
-              {isGuest ? 'Guest Mode' : userName}
+              {isGuest ? 'ClubFit' : userName}
             </Text>
           </View>
-        </View>
+        </Pressable>
 
         {isGuest ? (
           <Pressable
-            onPress={() => navigateToAuth('Login')}
-            hitSlop={8}
-            style={styles.guestSignInPill}
+            accessibilityRole="button"
             accessibilityLabel="Sign In"
+            hitSlop={8}
+            onPress={() => navigateToAuth('Login')}
+            style={({ pressed }) => [styles.signInPill, pressed && styles.pressed]}
           >
-            <Text style={styles.guestSignInPillText}>Sign In</Text>
+            <Text style={styles.signInPillText}>Sign In</Text>
           </Pressable>
         ) : (
-          <Pressable
-            onPress={handleLogout}
-            hitSlop={10}
-            style={styles.logoutBtn}
-            accessibilityLabel="Log Out"
-          >
-            <Ionicons name="log-out-outline" size={22} color={colors.textMuted} />
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Profile Settings"
+              hitSlop={6}
+              onPress={() => openParentScreen('Profile', { user, isGuest })}
+              style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+            >
+              <Ionicons name="person-outline" size={19} color={colors.text} />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Log Out"
+              hitSlop={6}
+              onPress={handleLogout}
+              style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+            >
+              <Ionicons name="log-out-outline" size={19} color={colors.textMuted} />
+            </Pressable>
+          </View>
         )}
       </View>
 
@@ -284,311 +443,258 @@ export default function HomeScreen(props: HomeScreenProps) {
         showsVerticalScrollIndicator={false}
       >
         {isGuest ? (
-          /* Guest Teaser Hero Card */
-          <View style={styles.guestHeroCard}>
-            <View style={styles.guestBadgeRow}>
-              <View style={styles.guestPill}>
-                <Ionicons name="sparkles-outline" size={13} color="#FFFFFF" />
-                <Text style={styles.guestPillText}>Guest Preview</Text>
-              </View>
-            </View>
-            <Text style={styles.guestHeroTitle}>
-              Unlock Your Personal Fitness Plan
-            </Text>
-            <Text style={styles.guestHeroDesc}>
-              Try the live workout tracker and browse clubs right now. Create a free account to save sessions, join clubs, track BMI & goals, and compete in Club Wars.
-            </Text>
-            <View style={styles.guestHeroActions}>
-              <PrimaryButton
-                label="Create Account"
-                onPress={() => navigateToAuth('SignUp')}
-                style={styles.guestHeroBtn}
-              />
-              <PrimaryButton
-                label="Log In"
-                variant="outline"
-                onPress={() => navigateToAuth('Login')}
-                style={styles.guestHeroBtn}
-              />
-            </View>
-          </View>
-        ) : (
-          /* User Profile Summary Card */
-          <View style={styles.profileCard}>
-            <View style={styles.profileHeader}>
-              <View>
-                <Text style={styles.profileCardTitle}>Your Fitness Plan</Text>
-                <Text style={styles.profileCardSubtitle}>{userEmail}</Text>
-              </View>
-              <View style={styles.badgePdpa}>
-                <Ionicons name="shield-checkmark" size={14} color={colors.primary} />
-                <Text style={styles.badgePdpaText}>PDPA Protected</Text>
-              </View>
-            </View>
-
-            <View style={styles.metricsRow}>
-              <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>Goal</Text>
-                <Text style={styles.metricValue}>{displayGoal}</Text>
-              </View>
-              <View style={styles.metricDivider} />
-              <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>Activity</Text>
-                <Text style={styles.metricValue}>{displayActivity}</Text>
-              </View>
-              <View style={styles.metricDivider} />
-              <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>Height / Weight</Text>
-                <Text style={styles.metricValue}>
-                  {user?.height ? `${user.height} cm` : '—'} / {user?.weight ? `${user.weight} kg` : '—'}
-                </Text>
-              </View>
-            </View>
-
-            {user?.bmi ? (
-              <View style={styles.bmiBadge}>
-                <Text style={styles.bmiText}>
-                  BMI: <Text style={styles.bmiHighlight}>{user.bmi}</Text>
-                  {user.bmi < 18.5 ? ' (Underweight)' : user.bmi < 25 ? ' (Normal Weight)' : ' (Overweight)'}
-                </Text>
-              </View>
-            ) : null}
-
-            {isProfileIncomplete ? (
-              <Pressable
-                style={styles.completeProfileBtn}
-                onPress={() => setSetupVisible(true)}
-              >
-                <Ionicons name="person-add-outline" size={16} color="#FFFFFF" />
-                <Text style={styles.completeProfileBtnText}>Complete Your Profile</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        )}
-
-        {/* Daily Stats Overview */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Today's Activity</Text>
-          <Text style={styles.sectionDate}>
-            {isGuest
-              ? 'Preview'
-              : new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
-          </Text>
-        </View>
-
-        <View style={styles.statsGrid}>
-          {/* Calories */}
-          <Pressable
-            style={styles.statCard}
-            onPress={isGuest ? () => setGuestModalFeature('personal_plan') : undefined}
-          >
-            <View style={[styles.statIconBg, { backgroundColor: '#FEF3F2' }]}>
-              <Ionicons name="flame" size={20} color="#F04438" />
-            </View>
-            <Text style={styles.statValue}>
-              {dailyStats.caloriesBurned} <Text style={styles.statUnit}>kcal</Text>
-            </Text>
-            <Text style={styles.statLabel}>Target: {dailyStats.caloriesTarget} kcal</Text>
-            <View style={styles.progressBarBg}>
-              <View
-                style={[
-                  styles.progressBarFill,
-                  {
-                    width: `${Math.min(100, Math.round((dailyStats.caloriesBurned / dailyStats.caloriesTarget) * 100))}%`,
-                    backgroundColor: '#F04438',
-                  },
-                ]}
-              />
-            </View>
-          </Pressable>
-
-          {/* Active Minutes */}
-          <Pressable
-            style={styles.statCard}
-            onPress={isGuest ? () => setGuestModalFeature('personal_plan') : undefined}
-          >
-            <View style={[styles.statIconBg, { backgroundColor: '#ECFDF3' }]}>
-              <Ionicons name="time" size={20} color={colors.primary} />
-            </View>
-            <Text style={styles.statValue}>
-              {dailyStats.activeMinutes} <Text style={styles.statUnit}>min</Text>
-            </Text>
-            <Text style={styles.statLabel}>Target: {dailyStats.activeMinutesTarget} min</Text>
-            <View style={styles.progressBarBg}>
-              <View
-                style={[
-                  styles.progressBarFill,
-                  {
-                    width: `${Math.min(100, Math.round((dailyStats.activeMinutes / dailyStats.activeMinutesTarget) * 100))}%`,
-                    backgroundColor: colors.primary,
-                  },
-                ]}
-              />
-            </View>
-          </Pressable>
-
-          {/* Steps */}
-          <Pressable
-            style={styles.statCard}
-            onPress={isGuest ? () => setGuestModalFeature('personal_plan') : undefined}
-          >
-            <View style={[styles.statIconBg, { backgroundColor: '#EFF8FF' }]}>
-              <Ionicons name="footsteps" size={20} color="#175CD3" />
-            </View>
-            <Text style={styles.statValue}>
-              {dailyStats.steps.toLocaleString()} <Text style={styles.statUnit}>steps</Text>
-            </Text>
-            <Text style={styles.statLabel}>Daily Goal: {dailyStats.stepsTarget.toLocaleString()}</Text>
-            <View style={styles.progressBarBg}>
-              <View
-                style={[
-                  styles.progressBarFill,
-                  {
-                    width: `${Math.min(100, Math.round((dailyStats.steps / dailyStats.stepsTarget) * 100))}%`,
-                    backgroundColor: '#175CD3',
-                  },
-                ]}
-              />
-            </View>
-          </Pressable>
-
-          {/* Water */}
-          <Pressable
-            style={styles.statCard}
-            onPress={isGuest ? () => setGuestModalFeature('personal_plan') : undefined}
-          >
-            <View style={[styles.statIconBg, { backgroundColor: '#F0F9FF' }]}>
-              <Ionicons name="water" size={20} color="#026AA2" />
-            </View>
-            <Text style={styles.statValue}>
-              {dailyStats.waterLiters} <Text style={styles.statUnit}>L</Text>
-            </Text>
-            <Text style={styles.statLabel}>Target: {dailyStats.waterTarget} L</Text>
-            <View style={styles.progressBarBg}>
-              <View
-                style={[
-                  styles.progressBarFill,
-                  {
-                    width: `${Math.min(100, Math.round((dailyStats.waterLiters / dailyStats.waterTarget) * 100))}%`,
-                    backgroundColor: '#026AA2',
-                  },
-                ]}
-              />
-            </View>
-          </Pressable>
-        </View>
-
-        {isGuest ? (
           <>
+            <View style={styles.obsidianCard}>
+              <View style={styles.heroTopRow}>
+                <View style={styles.emeraldLivePill}>
+                  <View style={styles.emeraldDot} />
+                  <Text style={styles.emeraldLiveText}>LIVE PREVIEW</Text>
+                </View>
+                <Text style={styles.heroMetaText}>No Sign-Up Needed</Text>
+              </View>
+
+              <Text style={styles.heroHeadline}>
+                Fair Effort Points.{'\n'}Real Club Competition.
+              </Text>
+              <Text style={styles.heroSubLight}>
+                Test the live GPS & indoor workout tracker right now, or explore Singapore fitness clubs with Equalizer scoring.
+              </Text>
+
+              <View style={styles.heroBtnRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Create Free Account"
+                  style={({ pressed }) => [
+                    styles.whiteCtaBtn,
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={() => navigateToAuth('SignUp')}
+                >
+                  <Text style={styles.whiteCtaText}>Create Account</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Try Live Tracker"
+                  style={({ pressed }) => [
+                    styles.glassSecondaryBtn,
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={() => navigation?.navigate?.('Record')}
+                >
+                  <Ionicons name="play" size={14} color="#FFFFFF" />
+                  <Text style={styles.glassSecondaryText}>Try Tracker</Text>
+                </Pressable>
+              </View>
+            </View>
+
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>Explore ClubFit</Text>
-              <Text style={styles.sectionDate}>Guest Access</Text>
+              <Text style={styles.sectionSub}>5 core modules</Text>
             </View>
-
-            <View style={styles.routinesList}>
-              {guestTeaserFeatures.map((feat) => (
-                <Pressable
-                  key={feat.id}
-                  style={[
-                    styles.routineCard,
-                    !feat.accessible && styles.lockedTeaserCard,
-                  ]}
-                  onPress={() => {
-                    if (feat.accessible && feat.targetTab) {
-                      navigation?.navigate?.(feat.targetTab);
-                    } else if (feat.gatedFeature) {
-                      setGuestModalFeature(feat.gatedFeature);
-                    }
-                  }}
-                >
-                  <View
-                    style={[
-                      styles.routineIcon,
-                      {
-                        backgroundColor: feat.accessible
-                          ? colors.primarySoft
-                          : '#F3F4F6',
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={feat.icon}
-                      size={22}
-                      color={feat.accessible ? colors.primary : colors.textMuted}
-                    />
-                  </View>
-                  <View style={styles.routineInfo}>
-                    <View style={styles.teaserTitleRow}>
-                      <Text style={styles.routineTitle}>{feat.title}</Text>
-                    </View>
-                    <Text style={styles.routineSub}>{feat.subtitle}</Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.teaserPill,
-                      feat.accessible
-                        ? styles.teaserPillOpen
-                        : styles.teaserPillLocked,
-                    ]}
-                  >
-                    {!feat.accessible && (
-                      <Ionicons
-                        name="lock-closed"
-                        size={10}
-                        color={colors.textMuted}
-                      />
-                    )}
-                    <Text
-                      style={[
-                        styles.teaserPillText,
-                        feat.accessible
-                          ? styles.teaserPillTextOpen
-                          : styles.teaserPillTextLocked,
-                      ]}
-                    >
-                      {feat.badgeText}
-                    </Text>
-                  </View>
-                </Pressable>
-              ))}
-            </View>
+            {renderGuestExplore()}
           </>
         ) : (
           <>
-            {/* Today's Suggested Routines */}
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Today's Recommended Routines</Text>
-              <Text style={styles.sectionDate}>Personalized</Text>
-            </View>
+            {renderSetupBanner()}
 
-            <View style={styles.routinesList}>
-              {recommendedWorkouts.map((workout) => {
-                const isCardio = workout.category === 'Cardio';
-                const isMobility = workout.category === 'Mobility';
-                const iconName = isCardio ? 'fitness' : isMobility ? 'body' : 'barbell';
-                const iconBg = isCardio ? '#FEF3F2' : isMobility ? '#FEF0C7' : colors.primarySoft;
-                const iconColor = isCardio ? '#F04438' : isMobility ? '#B54708' : colors.primary;
-
-                return (
+            <View style={styles.obsidianCard}>
+              <View style={styles.heroTopRow}>
+                <View style={styles.emeraldLivePill}>
+                  <View style={styles.emeraldDot} />
+                  <Text style={styles.emeraldLiveText}>TODAY&apos;S PERFORMANCE</Text>
+                </View>
+                {displayGoal ? (
                   <Pressable
-                    key={workout.id}
-                    style={styles.routineCard}
-                    onPress={() => handleRoutinePress(workout.title, workout.durationMinutes, workout.caloriesEstimate)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit fitness goal"
+                    hitSlop={6}
+                    onPress={() => setSetupVisible(true)}
+                    style={styles.heroGoalChip}
                   >
-                    <View style={[styles.routineIcon, { backgroundColor: iconBg }]}>
-                      <Ionicons name={iconName} size={24} color={iconColor} />
-                    </View>
-                    <View style={styles.routineInfo}>
-                      <Text style={styles.routineTitle}>{workout.title}</Text>
-                      <Text style={styles.routineSub}>
-                        {workout.durationMinutes} mins • {workout.intensity} • ~{workout.caloriesEstimate} kcal
-                      </Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+                    <Text style={styles.heroGoalChipText}>
+                      {displayGoal}
+                      {user?.bmi ? ` · BMI ${user.bmi}` : ''}
+                    </Text>
                   </Pressable>
-                );
-              })}
+                ) : null}
+              </View>
+
+              <View style={styles.heroKpiRow}>
+                <View>
+                  <Text style={styles.heroGiantScore}>
+                    {dailyStats.effortPoints}
+                    <Text style={styles.heroGiantUnit}> PTS</Text>
+                  </Text>
+                  <Text style={styles.heroSubLight}>
+                    Fair Effort Points earned today
+                  </Text>
+                </View>
+                <View style={styles.goalPercentPill}>
+                  <Text style={styles.goalPercentNum}>{minutesPct}%</Text>
+                  <Text style={styles.goalPercentLbl}>DAILY GOAL</Text>
+                </View>
+              </View>
+
+              <View style={styles.emeraldTrack}>
+                <View
+                  style={[
+                    styles.emeraldTrackFill,
+                    { width: `${Math.max(minutesPct, 4)}%` },
+                  ]}
+                />
+              </View>
+
+              <View style={styles.darkMetricsStrip}>
+                <View style={styles.darkMetricCell}>
+                  <Ionicons name="time-outline" size={15} color="#FFFFFF" />
+                  <Text style={styles.darkMetricVal}>
+                    {dailyStats.activeMinutes}/{dailyStats.activeMinutesTarget}m
+                  </Text>
+                  <Text style={styles.darkMetricLbl}>Active</Text>
+                </View>
+                <View style={styles.darkMetricDivider} />
+                <View style={styles.darkMetricCell}>
+                  <Ionicons name="flame-outline" size={15} color="#FFFFFF" />
+                  <Text style={styles.darkMetricVal}>
+                    {dailyStats.caloriesBurned}
+                  </Text>
+                  <Text style={styles.darkMetricLbl}>kcal</Text>
+                </View>
+                <View style={styles.darkMetricDivider} />
+                <View style={styles.darkMetricCell}>
+                  <Ionicons name="shield-checkmark-outline" size={15} color="#FFFFFF" />
+                  <Text style={styles.darkMetricVal}>
+                    {dailyStats.dailyPointsRemaining}
+                  </Text>
+                  <Text style={styles.darkMetricLbl}>Cap Left</Text>
+                </View>
+              </View>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Start Live Workout"
+                style={({ pressed }) => [
+                  styles.whiteCtaBtnFull,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => navigation?.navigate?.('Record')}
+              >
+                <View style={styles.playCircleDark}>
+                  <Ionicons name="play" size={13} color="#FFFFFF" />
+                </View>
+                <Text style={styles.whiteCtaText}>Start Live Workout</Text>
+              </Pressable>
             </View>
+
+            {/* 7-Day Momentum Card (live from ActivityController) */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open Weekly Activity Analytics"
+              style={({ pressed }) => [styles.elevatedCard, pressed && styles.pressed]}
+              onPress={() => navigation?.navigate?.('Activity')}
+            >
+              <View style={styles.cardSplitRow}>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={styles.eyebrowMuted}>THIS WEEK</Text>
+                  <Text style={styles.cardBigStat}>
+                    {dailyStats.weeklyWorkouts}{' '}
+                    <Text style={styles.cardBigStatUnit}>
+                      workout{dailyStats.weeklyWorkouts === 1 ? '' : 's'}
+                    </Text>
+                  </Text>
+                  <Text style={styles.listSub}>
+                    {dailyStats.weeklyEffortPoints} total pts · Tap for analytics
+                  </Text>
+                </View>
+                {renderMiniWeekChart()}
+              </View>
+            </Pressable>
+
+            {/* Club Competition Card */}
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Club Competition</Text>
+              <Pressable
+                hitSlop={8}
+                onPress={() => navigation?.navigate?.('Club')}
+              >
+                <Text style={styles.sectionLink}>All Clubs →</Text>
+              </Pressable>
+            </View>
+
+            {featuredCompetition ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Open competition ${featuredCompetition.title}`}
+                style={({ pressed }) => [styles.elevatedCard, pressed && styles.pressed]}
+                onPress={() =>
+                  openParentScreen('ClubChallengeDetail', {
+                    challenge: featuredCompetition,
+                    isGuest: false,
+                  })
+                }
+              >
+                <View style={styles.compTopRow}>
+                  <View
+                    style={[
+                      styles.compStatusPill,
+                      featuredCompetition.status === 'active'
+                        ? styles.compStatusLive
+                        : styles.compStatusPending,
+                    ]}
+                  >
+                    <Text style={styles.compStatusText}>
+                      {featuredCompetition.status === 'active' ? 'LIVE MATCH' : 'PENDING'}
+                    </Text>
+                  </View>
+                  <Text style={styles.compMeta}>{featuredCompetition.endsIn}</Text>
+                </View>
+                <Text style={styles.compTitle}>{featuredCompetition.title}</Text>
+                <View style={styles.vsMiniTrack}>
+                  <View
+                    style={[
+                      styles.vsMiniFill,
+                      { width: `${Math.max(featuredCompetition.challengerProgress, 12)}%` },
+                    ]}
+                  />
+                </View>
+                <View style={styles.compBottomRow}>
+                  <Text style={styles.compScore}>
+                    {featuredCompetition.challengerClubName} · {featuredCompetition.challengerScore}
+                  </Text>
+                  <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+                </View>
+              </Pressable>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Join or Challenge a Club"
+                style={({ pressed }) => [styles.sportRowCard, pressed && styles.pressed]}
+                onPress={() => navigation?.navigate?.('Club')}
+              >
+                <View style={[styles.sportIconBox, { backgroundColor: '#1C1C1E' }]}>
+                  <Ionicons name="trophy-outline" size={19} color="#FFFFFF" />
+                </View>
+                <View style={styles.listInfo}>
+                  <Text style={styles.listTitle}>
+                    {dailyStats.joinedClubsCount > 0
+                      ? `${dailyStats.joinedClubsCount} Club Joined — Start a Clash`
+                      : 'Join a Fitness Club'}
+                  </Text>
+                  <Text style={styles.listSub}>
+                    Compete fairly with Balancing Equalizer scoring
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+              </Pressable>
+            )}
+
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Quick Start</Text>
+              <Text style={styles.sectionSub}>
+                {displayGoal ? `Tailored for ${displayGoal}` : 'Verified rates'}
+              </Text>
+            </View>
+            {renderSportGrid()}
           </>
         )}
       </ScrollView>
@@ -616,403 +722,593 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  completeProfileBtn: {
-    marginTop: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: colors.primary,
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
+  pressed: {
+    opacity: 0.82,
   },
-  completeProfileBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
+  // Header
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 16,
-    backgroundColor: colors.surface,
+    paddingVertical: 12,
+    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: '#E5E7EB',
   },
   userSection: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    minHeight: 44,
   },
   avatar: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#123628',
+    backgroundColor: '#1C1C1E',
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
     color: '#FFFFFF',
     fontWeight: '800',
-    fontSize: 16,
+    fontSize: 15,
   },
   greeting: {
-    fontSize: 13,
+    fontSize: 11,
     color: colors.textMuted,
-    fontWeight: '500',
+    fontWeight: '700',
+    letterSpacing: 0.6,
   },
   userName: {
-    fontSize: 18,
+    fontSize: 19,
     fontWeight: '800',
     color: colors.text,
   },
-  logoutBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.background,
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  iconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#F3F4F6',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  signInPill: {
+    minHeight: 40,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    backgroundColor: '#1C1C1E',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  signInPillText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
   content: {
     padding: 20,
-    gap: 20,
-    paddingBottom: 40,
+    gap: 18,
+    paddingBottom: 42,
   },
-  profileCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 14,
-  },
-  profileHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-  },
-  profileCardTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: colors.text,
-  },
-  profileCardSubtitle: {
-    fontSize: 13,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  badgePdpa: {
+  setupBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: colors.primarySoft,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  badgePdpaText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.primary,
-  },
-  metricsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.background,
-    padding: 12,
-    borderRadius: 14,
-  },
-  metricItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  metricLabel: {
-    fontSize: 11,
-    color: colors.textMuted,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-  },
-  metricValue: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.text,
-    marginTop: 4,
-    textAlign: 'center',
-  },
-  metricDivider: {
-    width: 1,
-    height: 24,
-    backgroundColor: colors.border,
-  },
-  bmiBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: colors.primarySoft,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-  bmiText: {
-    fontSize: 12,
-    color: colors.primaryPressed,
-    fontWeight: '600',
-  },
-  bmiHighlight: {
-    fontWeight: '800',
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.text,
-  },
-  sectionDate: {
-    fontSize: 13,
-    color: colors.textMuted,
-    fontWeight: '600',
-  },
-  statsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 12,
-  },
-  statCard: {
-    width: '48%',
-    backgroundColor: colors.surface,
+    backgroundColor: '#F3F4F6',
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    gap: 6,
   },
-  statIconBg: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statValue: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: colors.text,
-    marginTop: 4,
-  },
-  statUnit: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  statLabel: {
-    fontSize: 12,
-    color: colors.textMuted,
-    fontWeight: '500',
-  },
-  progressBarBg: {
-    height: 6,
-    backgroundColor: colors.background,
-    borderRadius: 3,
-    marginTop: 4,
-    overflow: 'hidden',
-  },
-  progressBarFill: {
-    height: '100%',
-    borderRadius: 3,
-  },
-  routinesList: {
-    gap: 12,
-  },
-  routineCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 14,
-  },
-  routineIcon: {
-    width: 44,
-    height: 44,
+  setupBannerIcon: {
+    width: 38,
+    height: 38,
     borderRadius: 12,
-    backgroundColor: colors.primarySoft,
+    backgroundColor: '#1C1C1E',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  routineInfo: {
+  setupBannerBody: {
     flex: 1,
-    gap: 4,
+    gap: 2,
   },
-  routineTitle: {
-    fontSize: 15,
+  setupBannerTitle: {
+    fontSize: 14,
     fontWeight: '700',
     color: colors.text,
   },
-  routineSub: {
+  setupBannerSub: {
     fontSize: 12,
     color: colors.textMuted,
   },
-  guestSignInPill: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
-  },
-  guestSignInPillText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  guestHeroCard: {
-    backgroundColor: '#F9FAFB',
-    borderRadius: 20,
-    padding: 18,
+  // Design 1: ClubFit Black Hero (matches ClubChallengeDetailScreen)
+  obsidianCard: {
+    backgroundColor: '#09090B',
+    borderRadius: 22,
+    padding: 22,
     borderWidth: 1,
-    borderColor: colors.border,
-    gap: 10,
+    borderColor: '#27272A',
+    shadowColor: '#000000',
+    shadowOpacity: 0.14,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 5,
+    gap: 16,
   },
-  guestBadgeRow: {
+  heroTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
-  guestPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: colors.primary,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  guestPillText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  guestHeroTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.text,
-  },
-  guestHeroDesc: {
-    fontSize: 13,
-    lineHeight: 19,
-    color: colors.textMuted,
-  },
-  guestHeroActions: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 4,
-  },
-  guestHeroBtn: {
-    flex: 1,
-  },
-  lockedTeaserCard: {
-    backgroundColor: '#FAFAFA',
-  },
-  teaserTitleRow: {
+  emeraldLivePill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-  },
-  teaserPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+    backgroundColor: '#27272A',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
   },
-  teaserPillOpen: {
-    backgroundColor: colors.primary,
+  emeraldDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#12B76A',
   },
-  teaserPillLocked: {
-    backgroundColor: '#F3F4F6',
+  emeraldLiveText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.6,
+  },
+  heroMetaText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#9CA3AF',
+  },
+  heroGoalChip: {
+    backgroundColor: '#18181B',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#27272A',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
   },
-  teaserPillText: {
+  heroGoalChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#E5E7EB',
+  },
+  heroHeadline: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    lineHeight: 30,
+    letterSpacing: -0.5,
+  },
+  heroSubLight: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#A1A1AA',
+  },
+  heroKpiRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  heroGiantScore: {
+    fontSize: 44,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    lineHeight: 48,
+    letterSpacing: -1.2,
+    fontVariant: ['tabular-nums'],
+  },
+  heroGiantUnit: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#9CA3AF',
+  },
+  goalPercentPill: {
+    backgroundColor: '#18181B',
+    borderWidth: 1,
+    borderColor: '#27272A',
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    alignItems: 'center',
+  },
+  goalPercentNum: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  goalPercentLbl: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#9CA3AF',
+    letterSpacing: 0.5,
+  },
+  emeraldTrack: {
+    height: 7,
+    borderRadius: 999,
+    backgroundColor: '#27272A',
+    overflow: 'hidden',
+  },
+  emeraldTrackFill: {
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+  },
+  darkMetricsStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#18181B',
+    borderRadius: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+  },
+  darkMetricCell: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 3,
+  },
+  darkMetricVal: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
+  },
+  darkMetricLbl: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#A1A1AA',
+  },
+  darkMetricDivider: {
+    width: 1,
+    height: 26,
+    backgroundColor: '#27272A',
+  },
+  heroBtnRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  whiteCtaBtn: {
+    flex: 1,
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+  },
+  whiteCtaBtnFull: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+  },
+  playCircleDark: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#1C1C1E',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  whiteCtaText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#000000',
+  },
+  glassSecondaryBtn: {
+    flex: 1,
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 14,
+    backgroundColor: '#18181B',
+    borderWidth: 1,
+    borderColor: '#3F3F46',
+  },
+  glassSecondaryText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  // Elevated White Cards & Mini Chart
+  elevatedCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    shadowColor: '#000000',
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 2,
+    gap: 12,
+  },
+  cardSplitRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  eyebrowMuted: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.textMuted,
+    letterSpacing: 0.6,
+  },
+  cardBigStat: {
+    fontSize: 26,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  cardBigStatUnit: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
+  weekBarsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 7,
+  },
+  weekBarsRowCompact: {
+    gap: 5,
+    marginTop: 6,
+  },
+  weekBarCol: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  weekBarTrack: {
+    width: 10,
+    height: 46,
+    borderRadius: 999,
+    backgroundColor: '#F3F4F6',
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+  },
+  weekBarTrackCompact: {
+    width: 8,
+    height: 30,
+  },
+  weekBarFill: {
+    width: '100%',
+    borderRadius: 999,
+  },
+  weekBarDay: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#9CA3AF',
+  },
+  weekBarDayActive: {
+    color: colors.text,
+    fontWeight: '800',
+  },
+  // Competition Card
+  compTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  compStatusPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  compStatusLive: {
+    backgroundColor: '#12B76A',
+  },
+  compStatusPending: {
+    backgroundColor: '#D97706',
+  },
+  compStatusText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.4,
+  },
+  compMeta: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
+  compTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  vsMiniTrack: {
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: '#F3F4F6',
+    overflow: 'hidden',
+  },
+  vsMiniFill: {
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: '#09090B',
+  },
+  compBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  compScore: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  // Section Headers
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: colors.text,
+    letterSpacing: -0.3,
+  },
+  sectionSub: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
+  sectionLink: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  // Sport Quick Start Cards & Rows
+  quickGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 12,
+  },
+  sportGridCard: {
+    width: '48.2%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    shadowColor: '#000000',
+    shadowOpacity: 0.035,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+    gap: 6,
+  },
+  quickTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  sportIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#F9FAFB',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rateBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: '#F9FAFB',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  rateBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.text,
+    fontVariant: ['tabular-nums'],
+  },
+  quickTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  quickMeta: {
+    fontSize: 12,
+    color: colors.textMuted,
+  },
+  quickFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 4,
+  },
+  quickTag: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#4B5563',
+  },
+  cardList: {
+    gap: 10,
+  },
+  sportRowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    shadowColor: '#000000',
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 1,
+    gap: 12,
+  },
+  listCardLocked: {
+    backgroundColor: '#FAFAFA',
+    opacity: 0.88,
+  },
+  listInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  listTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  listSub: {
+    fontSize: 12,
+    color: colors.textMuted,
+  },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  pillDark: {
+    backgroundColor: '#1C1C1E',
+  },
+  pillMuted: {
+    backgroundColor: '#F3F4F6',
+  },
+  pillText: {
     fontSize: 11,
     fontWeight: '700',
   },
-  teaserPillTextOpen: {
+  pillTextDark: {
     color: '#FFFFFF',
   },
-  teaserPillTextLocked: {
+  pillTextMuted: {
     color: colors.textMuted,
-  },
-  smartBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 13,
-  },
-  smartBannerDanger: {
-    backgroundColor: '#FEF3F2',
-    borderColor: '#FECDCA',
-  },
-  smartBannerWarn: {
-    backgroundColor: '#FFFAEB',
-    borderColor: '#FEDF89',
-  },
-  smartBannerOk: {
-    backgroundColor: '#ECFDF3',
-    borderColor: '#A6F4C5',
-  },
-  smartBannerInfo: {
-    backgroundColor: '#F9FAFB',
-    borderColor: colors.border,
-  },
-  smartBannerIconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  smartBannerTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  smartBannerTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: colors.text,
-    flex: 1,
-  },
-  smartBannerCount: {
-    backgroundColor: '#D92D20',
-    borderRadius: 999,
-    minWidth: 18,
-    height: 18,
-    paddingHorizontal: 5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  smartBannerCountText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  smartBannerMsg: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
-    lineHeight: 16,
   },
 });
