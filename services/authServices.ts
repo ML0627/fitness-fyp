@@ -96,6 +96,7 @@ export async function loadSession(fbUser: FirebaseUser): Promise<SessionResult> 
     accountId: fbUser.uid,
     email: fbUser.email ?? d.email,
     username: d.name ?? fbUser.displayName ?? undefined,
+    role: d.role === 'admin' ? 'admin' : 'member',
     isLoggedIn: true,
     isSuspended: Boolean(d.isSuspended),
     isProfilePrivate: Boolean(d.isProfilePrivate),
@@ -109,7 +110,7 @@ export async function loadSession(fbUser: FirebaseUser): Promise<SessionResult> 
     pdpaAcceptedAt: d.pdpaAcceptedAt,
     authProvider: 'email',
   });
-  return { ok: true, user, isAdmin: d.role === 'admin' };
+  return { ok: true, user, isAdmin: user.isSystemAdmin };
 }
 
 // ---------- Update account (signed-in user edits their own details) ----------

@@ -35,24 +35,37 @@ export function toProfileGender(g?: AnyGender): Gender | undefined {
   return g;
 }
 
+// App-level account role:
+// - 'admin'  -> triggers System Administrator Dashboard (AdminNavigator)
+// - 'member' -> triggers Registered User App (MainTabNavigator)
+// Note: Club Member & Club Admin are per-club roles stored on ClubMembership.role / Club.clubOwnerId
+//       (a single Registered User can be Club Admin of one club and Club Member of another).
+export type AccountRole = 'member' | 'admin';
+
 export interface AccountParams {
+  // # Shared: System Admin / Registered User / Club Member / Club Admin
   accountId?: string;
   username?: string;
   email: string;
-  passwordHash?: string;
-  dob?: Date;
-  createdOn?: Date;
+  role?: AccountRole;
   isSuspended?: boolean;
   isLoggedIn?: boolean;
-  isProfilePrivate?: boolean;
+  createdOn?: Date;
+
+  // # System Admin (User & Profile Management)
+  passwordHash?: string;
   emailVerified?: boolean;
   profileId?: string;
+  dob?: Date;
+
+  // # Registered User / Club Member / Club Admin (optional for System Admin)
   gender?: AnyGender;
   age?: number;
   height?: number; // in cm
   weight?: number; // in kg
   fitnessGoal?: FitnessGoal;
   activityLevel?: ActivityLevel;
+  isProfilePrivate?: boolean;
   pdpaAccepted?: boolean;
   pdpaAcceptedAt?: string;
   authProvider?: 'email' | 'google';
@@ -63,6 +76,7 @@ export interface AccountJson {
   accountId: string;
   username: string;
   email: string;
+  role?: AccountRole;
   dob: string; // 'YYYY-MM-DD'
   createdOn: string; // ISO timestamp
   isSuspended: boolean;
@@ -73,25 +87,31 @@ export interface AccountJson {
   weight?: number;
 }
 
-// Unified Account entity for System Admin, Registered User, Club Member, and Guest BCE diagrams
+// Unified Account entity for System Admin, Registered User, Club Member, Club Admin, and Guest
 export class Account {
+  // # Shared: System Admin / Registered User / Club Member / Club Admin
   accountId: string;
   username: string;
   email: string;
-  passwordHash: string;
-  dob?: Date;
-  createdOn: Date;
+  role: AccountRole; // 'admin' -> System Admin page | 'member' -> Registered User app
   isSuspended: boolean;
-  isLoggedIn: boolean;
-  isProfilePrivate: boolean;
+  isLoggedIn: boolean; // false when browsing as Guest
+  createdOn: Date;
+
+  // # System Admin (User & Profile Management)
+  passwordHash: string;
   emailVerified: boolean;
   profileId: string;
+  dob?: Date;
+
+  // # Registered User / Club Member / Club Admin (optional for System Admin)
   gender?: AnyGender;
   private _age?: number;
   height?: number;
   weight?: number;
   fitnessGoal?: FitnessGoal;
   activityLevel?: ActivityLevel;
+  isProfilePrivate: boolean;
   pdpaAccepted: boolean;
   pdpaAcceptedAt?: string;
   authProvider: 'email' | 'google';
@@ -102,6 +122,7 @@ export class Account {
       'usr_' + params.email.toLowerCase().replace(/[^a-z0-9]/g, '');
     this.username = params.username || params.email.split('@')[0];
     this.email = params.email;
+    this.role = params.role ?? 'member';
     this.passwordHash = params.passwordHash ?? '';
     this.dob = params.dob;
     this.createdOn = params.createdOn ?? new Date();
@@ -119,6 +140,11 @@ export class Account {
     this.pdpaAccepted = Boolean(params.pdpaAccepted);
     this.pdpaAcceptedAt = params.pdpaAcceptedAt;
     this.authProvider = params.authProvider ?? 'email';
+  }
+
+  // Only accounts with role === 'admin' open the System Administrator Dashboard
+  get isSystemAdmin(): boolean {
+    return this.role === 'admin';
   }
 
   // ISO date string matching BCE #43 (-createdDate : string)
@@ -309,6 +335,7 @@ export function accountFromJson(json: AccountJson): Account {
     accountId: json.accountId,
     username: json.username,
     email: json.email,
+    role: json.role === 'admin' ? 'admin' : 'member',
     passwordHash: '',
     dob: fromDateOnly(json.dob),
     createdOn: new Date(json.createdOn),
