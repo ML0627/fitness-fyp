@@ -7,13 +7,11 @@ import * as Location from 'expo-location';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   Vibration,
   View,
 } from 'react-native';
@@ -25,12 +23,13 @@ import {
 } from '../control/GuestController';
 import { sharedReceiveNotificationController } from '../control/ReceiveNotificationController';
 import {
-  CHECK_IN_RECOMMENDED_MINUTES,
+  GPS_IDLE_AUTO_PAUSE_SECONDS,
+  INDOOR_CHECKIN_INTERVAL_SECONDS,
+  INDOOR_CHECKIN_TIMEOUT_SECONDS,
   MAX_COMPETITIVE_EFFORT_POINTS_PER_DAY,
   MAX_COMPETITIVE_MINUTES_PER_DAY,
   VERIFICATION_LABELS,
   VerificationTier,
-  WorkoutIntensity,
   WorkoutTypeOption,
   sharedRecordController,
 } from '../control/RecordController';
@@ -49,12 +48,6 @@ interface RecordScreenProps {
     };
   };
 }
-
-const INTENSITY_OPTIONS: { value: WorkoutIntensity; label: string; multLabel: string }[] = [
-  { value: 'light', label: 'Light', multLabel: '0.8×' },
-  { value: 'moderate', label: 'Moderate', multLabel: '1.0×' },
-  { value: 'vigorous', label: 'Vigorous', multLabel: '1.25×' },
-];
 
 const HIIT_PRESETS = [
   { label: '30s / 15s × 8', workSec: 30, restSec: 15, rounds: 8 },
@@ -86,7 +79,6 @@ export default function RecordScreen(props: RecordScreenProps) {
 
   const workoutTypes = sharedRecordController.getWorkoutTypes();
   const [selectedType, setSelectedType] = useState<WorkoutTypeOption>(workoutTypes[0]);
-  const [intensity, setIntensity] = useState<WorkoutIntensity>('moderate');
 
   // Anti-cheat daily competitive budget state
   const [dailyBudget, setDailyBudget] = useState(() =>
@@ -122,10 +114,15 @@ export default function RecordScreen(props: RecordScreenProps) {
     Alert.alert(title, message);
   }
 
-  // Live Timer State
+  // Live Timer & Anti-Cheat Idle Protection State
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const [timerSeconds, setTimerSeconds] = useState(0);
+  const timerSecondsRef = useRef(0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lastMovementSecRef = useRef(0);
+  const nextCheckInAtSecRef = useRef(INDOOR_CHECKIN_INTERVAL_SECONDS);
+  const [checkInSecondsLeft, setCheckInSecondsLeft] = useState<number | null>(null);
+  const [idlePauseReason, setIdlePauseReason] = useState<string | null>(null);
 
   // HIIT Interval State
   const [hiitPresetIdx, setHiitPresetIdx] = useState(1); // default 40/20 x 10
@@ -145,11 +142,6 @@ export default function RecordScreen(props: RecordScreenProps) {
   const [routeCoords, setRouteCoords] = useState<LatLng[]>([]);
   const [gpsDistanceKm, setGpsDistanceKm] = useState(0);
   const locationSubRef = useRef<Location.LocationSubscription | null>(null);
-
-  // Manual Log State
-  const [manualDuration, setManualDuration] = useState('30');
-  const [manualNotes, setManualNotes] = useState('');
-  const [checkInNote, setCheckInNote] = useState('');
 
   const isGpsMode = selectedType.trackingMode === 'gps';
   const isIntervalMode = selectedType.trackingMode === 'interval';
@@ -195,7 +187,13 @@ export default function RecordScreen(props: RecordScreenProps) {
     }
   }, [isGpsMode, permissionStatus]);
 
-  // Main live stopwatch tick
+  // Keep timerSecondsRef synced for GPS/check-in callbacks
+  useEffect(() => {
+    timerSecondsRef.current = timerSeconds;
+  }, [timerSeconds]);
+
+  // Main live stopwatch tick + idle anti-cheat check
+  const useGpsIdleCheck = isGpsMode && permissionStatus === 'granted' && Platform.OS !== 'web';
   useEffect(() => {
     if (isTimerRunning) {
       intervalRef.current = setInterval(() => {
@@ -208,6 +206,50 @@ export default function RecordScreen(props: RecordScreenProps) {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
   }, [isTimerRunning]);
+
+  // Anti-cheat idle watchdog: GPS auto-pause (2 min stationary) or indoor active check-in (every 15 min)
+  useEffect(() => {
+    if (!isTimerRunning || timerSeconds <= 0) return;
+
+    if (useGpsIdleCheck) {
+      if (timerSeconds - lastMovementSecRef.current >= GPS_IDLE_AUTO_PAUSE_SECONDS) {
+        setIsTimerRunning(false);
+        setTimerSeconds((s) => Math.max(0, s - GPS_IDLE_AUTO_PAUSE_SECONDS));
+        setIdlePauseReason(
+          'Auto-paused: No GPS movement for 2 min. Idle time removed — tap Resume when moving.',
+        );
+      }
+      return;
+    }
+
+    // HIIT already auto-stops after its fixed rounds; other non-GPS timers require a 15-min check-in
+    if (isIntervalMode) return;
+
+    if (checkInSecondsLeft === null && timerSeconds >= nextCheckInAtSecRef.current) {
+      setCheckInSecondsLeft(INDOOR_CHECKIN_TIMEOUT_SECONDS);
+      if (Platform.OS !== 'web') Vibration.vibrate(250);
+    } else if (checkInSecondsLeft !== null) {
+      if (checkInSecondsLeft <= 1) {
+        setIsTimerRunning(false);
+        setCheckInSecondsLeft(null);
+        setTimerSeconds((s) => Math.max(0, s - INDOOR_CHECKIN_TIMEOUT_SECONDS));
+        nextCheckInAtSecRef.current =
+          Math.max(0, timerSeconds - INDOOR_CHECKIN_TIMEOUT_SECONDS) +
+          INDOOR_CHECKIN_INTERVAL_SECONDS;
+        setIdlePauseReason(
+          'Auto-paused: 15-min active check-in missed. Idle time removed — tap Resume to continue.',
+        );
+      } else {
+        setCheckInSecondsLeft((c) => (c !== null ? c - 1 : null));
+      }
+    }
+  }, [timerSeconds, isTimerRunning, useGpsIdleCheck, isIntervalMode]);
+
+  function confirmStillActive() {
+    setCheckInSecondsLeft(null);
+    setIdlePauseReason(null);
+    nextCheckInAtSecRef.current = timerSecondsRef.current + INDOOR_CHECKIN_INTERVAL_SECONDS;
+  }
 
   // Compute HIIT Work/Rest phase & round directly from timerSeconds
   const cycleSec = hiitPreset.workSec + hiitPreset.restSec;
@@ -284,6 +326,9 @@ export default function RecordScreen(props: RecordScreenProps) {
                 const delta = distanceKmBetween(prev[prev.length - 1], point);
                 if (delta > 0.001 && delta < 0.5) {
                   setGpsDistanceKm((d) => d + delta);
+                  if (delta >= 0.005) {
+                    lastMovementSecRef.current = timerSecondsRef.current;
+                  }
                 }
               }
               return [...prev, point];
@@ -320,31 +365,27 @@ export default function RecordScreen(props: RecordScreenProps) {
     return `${pad(minutes)}:${pad(seconds)}`;
   }
 
-  const effectiveMet = sharedRecordController.getEffectiveMet(selectedType.id, intensity);
   const liveMinutesExact = timerSeconds / 60;
+  const liveIntensityInfo = sharedRecordController.determineIntensity(
+    selectedType.id,
+    liveMinutesExact,
+    activeDistanceKm,
+    isGpsMode && gpsDistanceKm > 0 ? 'sensor_verified' : 'live_timed',
+  );
+  const livePointsPerMin = sharedRecordController.getPointsPerMinute(
+    selectedType.id,
+    liveIntensityInfo.intensity,
+  );
   const liveCalories = sharedRecordController.calculateCalories(
     selectedType.id,
     liveMinutesExact,
-    intensity,
+    liveIntensityInfo.intensity,
     user?.weight,
   );
   const liveEffortPoints = sharedRecordController.calculateEffortPoints(
     selectedType.id,
     liveMinutesExact,
-    intensity,
-  );
-
-  const manualMinsNum = parseInt(manualDuration, 10) || 0;
-  const manualCalsPreview = sharedRecordController.calculateCalories(
-    selectedType.id,
-    manualMinsNum,
-    intensity,
-    user?.weight,
-  );
-  const manualPointsPreview = sharedRecordController.calculateEffortPoints(
-    selectedType.id,
-    manualMinsNum,
-    intensity,
+    liveIntensityInfo.intensity,
   );
 
   function handleSelectType(type: WorkoutTypeOption) {
@@ -356,7 +397,15 @@ export default function RecordScreen(props: RecordScreenProps) {
   }
 
   function handleStartPause() {
-    setIsTimerRunning((prev) => !prev);
+    setIsTimerRunning((prev) => {
+      if (!prev) {
+        setIdlePauseReason(null);
+        setCheckInSecondsLeft(null);
+        lastMovementSecRef.current = timerSecondsRef.current;
+        nextCheckInAtSecRef.current = timerSecondsRef.current + INDOOR_CHECKIN_INTERVAL_SECONDS;
+      }
+      return !prev;
+    });
   }
 
   function handleResetTimer() {
@@ -365,6 +414,10 @@ export default function RecordScreen(props: RecordScreenProps) {
     setRouteCoords([]);
     setGpsDistanceKm(0);
     setSwimLaps(0);
+    setCheckInSecondsLeft(null);
+    setIdlePauseReason(null);
+    lastMovementSecRef.current = 0;
+    nextCheckInAtSecRef.current = INDOOR_CHECKIN_INTERVAL_SECONDS;
   }
 
   function buildPostSaveMessage(
@@ -378,7 +431,7 @@ export default function RecordScreen(props: RecordScreenProps) {
 
     const lines = [
       `• ${record.durationMinutes} min ${record.type} (${record.intensity})`,
-      `• ~${record.caloriesBurned} kcal · ${record.effortPoints} Effort Points (MET-Min)`,
+      `• ~${record.caloriesBurned} kcal · ${record.effortPoints} Effort Points`,
       `• Verification: ${VERIFICATION_LABELS[record.verificationTier]}`,
     ];
 
@@ -433,7 +486,6 @@ export default function RecordScreen(props: RecordScreenProps) {
       type: selectedType.name,
       durationMinutes: mins,
       distanceKm: activeDistanceKm,
-      intensity,
       verificationTier,
       userWeightKg: user?.weight,
       accountId,
@@ -458,55 +510,6 @@ export default function RecordScreen(props: RecordScreenProps) {
     }
   }
 
-  // Save a manually logged workout with anti-cheat transparency
-  function handleManualSave() {
-    const durationNum = parseInt(manualDuration, 10);
-    if (isNaN(durationNum) || durationNum <= 0 || durationNum > 1440) {
-      showNotice(
-        'Invalid Duration',
-        'Please enter a valid workout duration between 1 and 1440 minutes.',
-      );
-      return;
-    }
-
-    if (isGuest) {
-      setGuestModalDetail(
-        `Estimated: ~${manualCalsPreview} kcal · ${manualPointsPreview} Effort Points for ${durationNum} mins of ${selectedType.name}. Create a free account to log sessions!`,
-      );
-      setGuestModalFeature('save_workout');
-      return;
-    }
-
-    const result = sharedRecordController.saveRecord({
-      typeId: selectedType.id,
-      type: selectedType.name,
-      durationMinutes: durationNum,
-      distanceKm: isSwimmingMode ? swimDistanceKm : 0,
-      intensity,
-      verificationTier: 'manual',
-      userWeightKg: user?.weight,
-      accountId,
-      notes: manualNotes.trim() || undefined,
-      checkInNote: checkInNote.trim() || undefined,
-    });
-
-    if (result.ok && result.record) {
-      sharedReceiveNotificationController.recordCompletedWorkout(
-        user?.accountId || 'guest',
-        {
-          type: result.record.type,
-          durationMinutes: result.record.durationMinutes,
-          caloriesBurned: result.record.caloriesBurned,
-        },
-      );
-      setDailyBudget(sharedRecordController.getRemainingDailyCompetitiveBudget(accountId));
-      const detailMsg = buildPostSaveMessage(result.record, result.antiCheatNotice);
-      showNotice('Activity Logged! 🌟', detailMsg);
-      setManualNotes('');
-      setCheckInNote('');
-    }
-  }
-
   const liveBadgeText = isGpsMode
     ? isTimerRunning
       ? 'GPS LIVE TRACKING'
@@ -528,7 +531,7 @@ export default function RecordScreen(props: RecordScreenProps) {
           <Text style={styles.headerSubtitle}>
             {isGuest
               ? 'Try adaptive live tracking & Effort Points in Guest mode'
-              : 'Adaptive tracker · Earns cross-sport Effort Points (MET-Min)'}
+              : 'Adaptive tracker · Fair cross-sport Effort Points (pts/min)'}
           </Text>
         </View>
       </View>
@@ -548,15 +551,11 @@ export default function RecordScreen(props: RecordScreenProps) {
         </View>
       )}
 
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           {/* Select Workout Type */}
           <View style={styles.sectionTopRow}>
             <Text style={styles.sectionTitle}>Choose Activity</Text>
-            <Text style={styles.metTag}>{effectiveMet} MET</Text>
+            <Text style={styles.metTag}>{livePointsPerMin} pts/min</Text>
           </View>
           <ScrollView
             horizontal
@@ -591,35 +590,29 @@ export default function RecordScreen(props: RecordScreenProps) {
             })}
           </ScrollView>
 
-          {/* Intensity Selector (adjusts MET & Effort Points across all sports) */}
+          {/* Fair Scoring Rate Info Card (replaces spoofable manual intensity toggle) */}
           <View style={styles.intensityCard}>
             <View style={styles.intensityHeader}>
-              <Text style={styles.intensityLabel}>Effort Intensity</Text>
+              <Text style={styles.intensityLabel}>
+                {selectedType.paceThresholds
+                  ? 'Auto Effort Rate (GPS Pace)'
+                  : 'Fixed Fair Effort Rate'}
+              </Text>
               <Text style={styles.intensityMeta}>
-                {selectedType.baseMet} base MET → {effectiveMet} effective MET
+                {liveIntensityInfo.isAutoDetected
+                  ? `${liveIntensityInfo.avgSpeedKmh} km/h → ${liveIntensityInfo.intensity} (${livePointsPerMin} pts/min)`
+                  : selectedType.paceThresholds
+                  ? `Base: ${selectedType.baseMet} pts/min (live pace)`
+                  : `${selectedType.baseMet} pts/min (1.0× fixed)`}
               </Text>
             </View>
-            <View style={styles.intensityRow}>
-              {INTENSITY_OPTIONS.map((opt) => {
-                const active = intensity === opt.value;
-                return (
-                  <Pressable
-                    key={opt.value}
-                    onPress={() => setIntensity(opt.value)}
-                    style={[styles.intensityPill, active && styles.intensityPillActive]}
-                  >
-                    <Text
-                      style={[
-                        styles.intensityPillText,
-                        active && styles.intensityPillTextActive,
-                      ]}
-                    >
-                      {opt.label} ({opt.multLabel})
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <Text style={styles.adaptiveHint}>
+              {selectedType.paceThresholds
+                ? `Auto-adjusted by real GPS speed: Light <${selectedType.paceThresholds.moderateMinKmh} · Moderate ${selectedType.paceThresholds.moderateMinKmh}–${selectedType.paceThresholds.vigorousMinKmh} · Vigorous ${selectedType.paceThresholds.vigorousMinKmh}+ km/h. Auto-pauses if stationary for 2 min.`
+                : isIntervalMode
+                ? `Fixed at ${selectedType.baseMet} pts/min for fair play (no HR sensor required). Timer stops automatically when all HIIT rounds finish.`
+                : `Fixed at ${selectedType.baseMet} pts/min for fair play (no HR sensor required). Prompts a quick check-in every 15 min to prevent idle timer farming.`}
+            </Text>
           </View>
 
           {/* Adaptive Sensor / Tool Card — GPS Map ONLY for outdoor GPS activities */}
@@ -738,7 +731,10 @@ export default function RecordScreen(props: RecordScreenProps) {
                   </Text>
                 </View>
                 <Pressable
-                  onPress={() => setSwimLaps((l) => l + 1)}
+                  onPress={() => {
+                    setSwimLaps((l) => l + 1);
+                    if (isTimerRunning) confirmStillActive();
+                  }}
                   style={styles.lapStepBtn}
                 >
                   <Ionicons name="add" size={20} color={colors.text} />
@@ -766,7 +762,10 @@ export default function RecordScreen(props: RecordScreenProps) {
                 {REST_TIMER_PRESETS.map((sec) => (
                   <Pressable
                     key={sec}
-                    onPress={() => setRestSecondsLeft(sec)}
+                    onPress={() => {
+                      setRestSecondsLeft(sec);
+                      if (isTimerRunning) confirmStillActive();
+                    }}
                     style={[
                       styles.presetPill,
                       restSecondsLeft > 0 && styles.presetPillSoft,
@@ -802,6 +801,26 @@ export default function RecordScreen(props: RecordScreenProps) {
 
             {/* Timer Counter */}
             <Text style={styles.timerText}>{formatTimer(timerSeconds)}</Text>
+
+            {/* Anti-cheat idle check-in or auto-pause banner */}
+            {checkInSecondsLeft !== null && (
+              <View style={styles.idleBanner}>
+                <Ionicons name="hand-left-outline" size={18} color="#B54708" />
+                <Text style={styles.idleBannerText}>
+                  Still working out? Confirm within{' '}
+                  <Text style={styles.boldText}>{checkInSecondsLeft}s</Text> or timer auto-pauses.
+                </Text>
+                <Pressable onPress={confirmStillActive} style={styles.idleConfirmBtn}>
+                  <Text style={styles.idleConfirmBtnText}>I&apos;m Active</Text>
+                </Pressable>
+              </View>
+            )}
+            {idlePauseReason && checkInSecondsLeft === null && (
+              <View style={styles.idleBanner}>
+                <Ionicons name="pause-circle-outline" size={18} color="#B54708" />
+                <Text style={styles.idleBannerText}>{idlePauseReason}</Text>
+              </View>
+            )}
 
             {/* Live Stats */}
             <View style={styles.liveMetricsRow}>
@@ -862,90 +881,24 @@ export default function RecordScreen(props: RecordScreenProps) {
             </View>
           </View>
 
-          {/* Quick Manual Log Section */}
-          <Text style={styles.sectionTitle}>Or Quick Log Completed Activity</Text>
-          <View style={styles.manualCard}>
-            {/* Anti-cheat daily cap transparency banner */}
-            {!isGuest && (
-              <View style={styles.antiCheatBanner}>
-                <Ionicons name="shield-checkmark-outline" size={16} color={colors.primary} />
-                <Text style={styles.antiCheatText}>
-                  Competitive cap left today:{' '}
-                  <Text style={styles.boldText}>
-                    {dailyBudget.minutesRemaining}/{MAX_COMPETITIVE_MINUTES_PER_DAY} min
-                  </Text>{' '}
-                  ·{' '}
-                  <Text style={styles.boldText}>
-                    {dailyBudget.pointsRemaining}/{MAX_COMPETITIVE_EFFORT_POINTS_PER_DAY} pts
-                  </Text>
-                  . Manual logs are tagged &ldquo;Manual&rdquo; and excluded from Strict challenges.
+          {/* Anti-cheat daily competitive cap transparency banner */}
+          {!isGuest && (
+            <View style={styles.antiCheatBanner}>
+              <Ionicons name="shield-checkmark-outline" size={16} color={colors.primary} />
+              <Text style={styles.antiCheatText}>
+                Competitive cap left today:{' '}
+                <Text style={styles.boldText}>
+                  {dailyBudget.minutesRemaining}/{MAX_COMPETITIVE_MINUTES_PER_DAY} min
+                </Text>{' '}
+                ·{' '}
+                <Text style={styles.boldText}>
+                  {dailyBudget.pointsRemaining}/{MAX_COMPETITIVE_EFFORT_POINTS_PER_DAY} pts
                 </Text>
-              </View>
-            )}
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Duration (Minutes)</Text>
-              <TextInput
-                style={styles.textInput}
-                keyboardType="numeric"
-                value={manualDuration}
-                onChangeText={setManualDuration}
-                placeholder="e.g. 45"
-              />
-            </View>
-
-            <View style={styles.calPreviewRow}>
-              <View>
-                <Text style={styles.calPreviewLabel}>Estimated Burn</Text>
-                <Text style={styles.calPreviewValue}>~{manualCalsPreview} kcal</Text>
-              </View>
-              <View style={styles.previewRight}>
-                <Text style={styles.calPreviewLabel}>Effort Points (MET-Min)</Text>
-                <Text style={styles.calPreviewValue}>+{manualPointsPreview} pts</Text>
-              </View>
-            </View>
-
-            {manualMinsNum >= CHECK_IN_RECOMMENDED_MINUTES && (
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>
-                  Club Check-In Note (Recommended for {CHECK_IN_RECOMMENDED_MINUTES}+ min sessions)
-                </Text>
-                <TextInput
-                  style={styles.textInput}
-                  value={checkInNote}
-                  onChangeText={setCheckInNote}
-                  placeholder="Share quick accountability note to your club community..."
-                  placeholderTextColor="#9CA3AF"
-                />
-              </View>
-            )}
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Notes / Exercises (Optional)</Text>
-              <TextInput
-                style={[styles.textInput, styles.textArea]}
-                multiline
-                numberOfLines={3}
-                value={manualNotes}
-                onChangeText={setManualNotes}
-                placeholder="e.g. 4 sets of bench press, 30m vinyasa flow..."
-                placeholderTextColor="#9CA3AF"
-              />
-            </View>
-
-            <Pressable style={styles.saveManualBtn} onPress={handleManualSave}>
-              <Ionicons
-                name={isGuest ? 'lock-closed-outline' : 'add-circle'}
-                size={20}
-                color="#FFFFFF"
-              />
-              <Text style={styles.saveManualBtnText}>
-                {isGuest ? 'Sign Up to Log Session' : 'Log Completed Session'}
+                . Only live-tracked sessions earn club competition points.
               </Text>
-            </Pressable>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+            </View>
+          )}
+      </ScrollView>
 
       <GuestSignUpModal
         visible={guestModalFeature !== null}
@@ -966,9 +919,6 @@ const styles = StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
-  },
-  flex: {
-    flex: 1,
   },
   header: {
     flexDirection: 'row',
@@ -1061,6 +1011,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
   },
   intensityLabel: {
     fontSize: 13,
@@ -1071,31 +1023,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     color: colors.textMuted,
-  },
-  intensityRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  intensityPill: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.background,
-    alignItems: 'center',
-  },
-  intensityPillActive: {
-    backgroundColor: '#1C1C1E',
-    borderColor: '#1C1C1E',
-  },
-  intensityPillText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  intensityPillTextActive: {
-    color: '#FFFFFF',
   },
   adaptiveCard: {
     backgroundColor: colors.surface,
@@ -1404,14 +1331,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     fontSize: 15,
   },
-  manualCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 14,
-  },
   antiCheatBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -1425,63 +1344,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 17,
     color: colors.textMuted,
-  },
-  inputGroup: {
-    gap: 6,
-  },
-  inputLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  textInput: {
-    backgroundColor: colors.background,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: colors.text,
-  },
-  textArea: {
-    minHeight: 70,
-    textAlignVertical: 'top',
-  },
-  calPreviewRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: '#ECFDF3',
-    padding: 12,
-    borderRadius: 12,
-  },
-  previewRight: {
-    alignItems: 'flex-end',
-  },
-  calPreviewLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.primary,
-  },
-  calPreviewValue: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: colors.primary,
-  },
-  saveManualBtn: {
-    backgroundColor: colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: 14,
-    gap: 8,
-  },
-  saveManualBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 15,
   },
   guestBanner: {
     flexDirection: 'row',
@@ -1509,5 +1371,34 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
+  },
+  idleBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    width: '100%',
+    backgroundColor: '#FFFAEB',
+    borderWidth: 1,
+    borderColor: '#FEDF89',
+    borderRadius: 12,
+    padding: 10,
+  },
+  idleBannerText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+    color: '#93370D',
+    fontWeight: '600',
+  },
+  idleConfirmBtn: {
+    backgroundColor: '#B54708',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  idleConfirmBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
   },
 });

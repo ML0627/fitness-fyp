@@ -1,13 +1,18 @@
 // Controller for Use Case #23: Record Workout & Health Metrics
 // Supports Outdoor GPS, Indoor Interval/HIIT, Indoor Timed (Yoga/Mobility), Strength, & Swimming
-// Computes MET-based Effort Points (cross-sport equalizer), profile-weighted calories,
-// verification tiers, and anti-cheat daily competitive caps.
+// Computes fair Effort Points (Points/min, backed by standard MET values), profile-weighted calories,
+// sensor-verified pace intensity (GPS) vs fixed base rate (non-GPS), and anti-cheat caps.
 // Called by: RecordScreen.tsx, ActivityScreen.tsx, ClubController.ts
 import { Ionicons } from '@expo/vector-icons';
 
 export type TrackingMode = 'gps' | 'interval' | 'timed' | 'strength' | 'swimming';
 export type WorkoutIntensity = 'light' | 'moderate' | 'vigorous';
 export type VerificationTier = 'sensor_verified' | 'live_timed' | 'manual';
+
+export interface PaceThresholds {
+  moderateMinKmh: number;
+  vigorousMinKmh: number;
+}
 
 export interface WorkoutTypeOption {
   id: string;
@@ -16,9 +21,10 @@ export interface WorkoutTypeOption {
   icon: keyof typeof Ionicons.glyphMap;
   color: string;
   trackingMode: TrackingMode;
-  baseMet: number;
+  baseMet: number; // Base Points/min rate (scientifically grounded in standard MET values)
   defaultCaloriesPerHour: number;
   maxRealisticSpeedKmh?: number; // For GPS speed sanity check
+  paceThresholds?: PaceThresholds; // Auto-intensity speed bands for GPS workouts only
 }
 
 export interface WorkoutRecordEntry {
@@ -61,10 +67,13 @@ export interface SaveRecordResult {
   antiCheatNotice?: string;
 }
 
-// Anti-cheat daily competitive caps (personal Activity still saves 100% of the workout)
+// Anti-cheat daily competitive caps & idle timer limits (personal Activity still saves 100%)
 export const MAX_COMPETITIVE_MINUTES_PER_DAY = 120;
 export const MAX_COMPETITIVE_EFFORT_POINTS_PER_DAY = 1000;
 export const CHECK_IN_RECOMMENDED_MINUTES = 60;
+export const GPS_IDLE_AUTO_PAUSE_SECONDS = 120; // Auto-pause outdoor GPS timer if stationary for 2 min
+export const INDOOR_CHECKIN_INTERVAL_SECONDS = 900; // Prompt indoor active check-in every 15 min
+export const INDOOR_CHECKIN_TIMEOUT_SECONDS = 60; // Auto-pause & trim idle time if prompt ignored for 60s
 
 const INTENSITY_MULTIPLIERS: Record<WorkoutIntensity, number> = {
   light: 0.8,
@@ -90,6 +99,7 @@ export class RecordController {
       baseMet: 9.0,
       defaultCaloriesPerHour: 600,
       maxRealisticSpeedKmh: 35,
+      paceThresholds: { moderateMinKmh: 8.0, vigorousMinKmh: 11.0 },
     },
     {
       id: 'walking',
@@ -101,6 +111,7 @@ export class RecordController {
       baseMet: 4.0,
       defaultCaloriesPerHour: 280,
       maxRealisticSpeedKmh: 16,
+      paceThresholds: { moderateMinKmh: 4.5, vigorousMinKmh: 6.0 },
     },
     {
       id: 'cycling',
@@ -112,6 +123,7 @@ export class RecordController {
       baseMet: 7.5,
       defaultCaloriesPerHour: 500,
       maxRealisticSpeedKmh: 75,
+      paceThresholds: { moderateMinKmh: 16.0, vigorousMinKmh: 22.0 },
     },
     {
       id: 'hiit',
@@ -170,21 +182,54 @@ export class RecordController {
     );
   }
 
+  // Anti-cheat fair intensity: GPS workouts derive intensity from real measured speed;
+  // non-GPS / manual workouts lock to 'moderate' (1.0x fixed base rate) since no HR sensor is present.
+  // shortcut: non-GPS workouts lock to 1.0x until smartwatch heart-rate integration is added.
+  determineIntensity(
+    typeId: string,
+    durationMinutes: number,
+    distanceKm = 0,
+    verificationTier: VerificationTier = 'manual',
+  ): { intensity: WorkoutIntensity; avgSpeedKmh: number; isAutoDetected: boolean } {
+    const workout = this.getWorkoutTypeById(typeId);
+    if (
+      workout.paceThresholds &&
+      verificationTier === 'sensor_verified' &&
+      distanceKm > 0 &&
+      durationMinutes > 0
+    ) {
+      const avgSpeedKmh = Number((distanceKm / (durationMinutes / 60)).toFixed(1));
+      if (avgSpeedKmh >= workout.paceThresholds.vigorousMinKmh) {
+        return { intensity: 'vigorous', avgSpeedKmh, isAutoDetected: true };
+      }
+      if (avgSpeedKmh >= workout.paceThresholds.moderateMinKmh) {
+        return { intensity: 'moderate', avgSpeedKmh, isAutoDetected: true };
+      }
+      return { intensity: 'light', avgSpeedKmh, isAutoDetected: true };
+    }
+    return { intensity: 'moderate', avgSpeedKmh: 0, isAutoDetected: false };
+  }
+
+  // User-facing Points per Minute rate (scientifically equal to Effective MET)
+  getPointsPerMinute(typeId: string, intensity: WorkoutIntensity = 'moderate'): number {
+    return this.getEffectiveMet(typeId, intensity);
+  }
+
   getEffectiveMet(typeId: string, intensity: WorkoutIntensity = 'moderate'): number {
     const workout = this.getWorkoutTypeById(typeId);
     const mult = INTENSITY_MULTIPLIERS[intensity] ?? 1.0;
     return Number((workout.baseMet * mult).toFixed(1));
   }
 
-  // Universal cross-sport metric: Effort Points = Duration (mins) x Effective MET
+  // Universal cross-sport metric: Effort Points = Duration (mins) x Points/min
   calculateEffortPoints(
     typeId: string,
     durationMinutes: number,
     intensity: WorkoutIntensity = 'moderate',
   ): number {
     if (durationMinutes <= 0) return 0;
-    const effectiveMet = this.getEffectiveMet(typeId, intensity);
-    return Math.round(durationMinutes * effectiveMet);
+    const rate = this.getPointsPerMinute(typeId, intensity);
+    return Math.round(durationMinutes * rate);
   }
 
   // Standard MET calorie formula: Calories = MET x weight(kg) x hours (falls back to 68 kg if weight not set)
@@ -250,7 +295,6 @@ export class RecordController {
     }
 
     const workoutType = this.getWorkoutTypeById(input.typeId);
-    const intensity: WorkoutIntensity = input.intensity ?? 'moderate';
     const rawDistanceKm = Math.max(0, Number((input.distanceKm ?? 0).toFixed(2)));
 
     // Anti-cheat check #1: GPS speed sanity check for outdoor distance workouts
@@ -275,6 +319,14 @@ export class RecordController {
       }
     }
 
+    // Anti-cheat check #2: Determine intensity fairly (GPS pace for outdoor; fixed 1.0x for indoor/manual)
+    const { intensity } = this.determineIntensity(
+      workoutType.id,
+      input.durationMinutes,
+      verifiedDistanceKm,
+      verificationTier,
+    );
+
     const caloriesBurned = this.calculateCalories(
       workoutType.id,
       input.durationMinutes,
@@ -287,17 +339,24 @@ export class RecordController {
       intensity,
     );
 
-    // Anti-cheat check #2: Daily competitive cap per member (120 mins / 1,000 Effort Points per day)
+    // Anti-cheat check #3: Daily competitive cap per member (120 mins / 1,000 Effort Points per day)
+    // Speed-flagged or manual sessions earn 0 competitive credit (personal Activity still saves 100%).
     const key = this.getDailyKey(input.accountId || 'current_user');
     const prevUsage = this.dailyCompetitiveUsage[key] ?? { minutes: 0, points: 0 };
     const remainingMins = Math.max(0, MAX_COMPETITIVE_MINUTES_PER_DAY - prevUsage.minutes);
     const remainingPts = Math.max(0, MAX_COMPETITIVE_EFFORT_POINTS_PER_DAY - prevUsage.points);
 
-    const competitiveMinutesAwarded = Math.min(input.durationMinutes, remainingMins);
-    const competitivePointsAwarded = Math.min(effortPoints, remainingPts);
+    const eligibleForCompetition = verificationTier !== 'manual' && !speedFlagged;
+    const competitiveMinutesAwarded = eligibleForCompetition
+      ? Math.min(input.durationMinutes, remainingMins)
+      : 0;
+    const competitivePointsAwarded = eligibleForCompetition
+      ? Math.min(effortPoints, remainingPts)
+      : 0;
     const wasCapped =
-      competitiveMinutesAwarded < input.durationMinutes ||
-      competitivePointsAwarded < effortPoints;
+      eligibleForCompetition &&
+      (competitiveMinutesAwarded < input.durationMinutes ||
+        competitivePointsAwarded < effortPoints);
 
     this.dailyCompetitiveUsage[key] = {
       minutes: prevUsage.minutes + competitiveMinutesAwarded,
