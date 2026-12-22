@@ -1,3 +1,4 @@
+// # Actor: Club Member / Guest (US #38 View Member Profile, US #39 Chat)
 // Boundary Screen for Use Case #38: View Member Profile (and opens Use Case #39 Chat Modal)
 // Opened from: ClubMembersScreen.tsx (tapping a member row)
 // Links to: sharedClubController (ClubController.ts), components/MemberChatModal.tsx

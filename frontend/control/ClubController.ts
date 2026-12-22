@@ -1,4 +1,8 @@
-import { VerificationTier, WorkoutRecordEntry } from './RecordController';
+// # Actor: Registered User / Club Member / Club Admin / Guest
+// Controller for Use Cases #28 Browse Clubs, #33 View Rankings, #38 Member Profile,
+// #43 Create Competition, #44 Accept/Decline Invite, #45 Withdraw Invite,
+// #46 External Challenge Opt-In, #47 Remove & Kick Suspicious Members, #51 Guest Browse Clubs
+import type { VerificationTier, WorkoutRecordEntry } from './RecordController';
 
 export interface MemberActivity {
   id: string;
@@ -293,6 +297,7 @@ export class ClubController {
     return this.clubChallenges.find((c) => c.id === challengeId);
   }
 
+  // # Club Admin (US #46, #47)
   isUserClubAdmin(club?: Club): boolean {
     if (!club || !club.isJoined) {
       return false;
@@ -300,10 +305,17 @@ export class ClubController {
     return club.members.some((m) => m.name.includes('You') && m.role === 'Admin');
   }
 
+  // BCE alias (#46, #47): +isClubAdmin(Club club) : bool
+  isClubAdmin(club?: Club): boolean {
+    return this.isUserClubAdmin(club);
+  }
+
+  // # Club Admin
   getAdminClubs(): Club[] {
     return this.clubs.filter((club) => this.isUserClubAdmin(club));
   }
 
+  // # Club Admin (US #46 Manage External Challenge Opt-In Setting)
   toggleOpenToChallenges(clubId: string): Club | undefined {
     let updated: Club | undefined;
     this.clubs = this.clubs.map((c) => {
@@ -315,6 +327,118 @@ export class ClubController {
       return updated;
     });
     return updated;
+  }
+
+  // BCE alias (#46): +changeChallengeSetting(string clubId) : Club
+  changeChallengeSetting(clubId: string): Club | undefined {
+    return this.toggleOpenToChallenges(clubId);
+  }
+
+  // # Club Admin (US #47 Remove and Kick Suspicious Members)
+  // Removes a non-Admin member from the club and deducts their points from active club competitions.
+  kickMember(clubId: string, memberId: string): boolean {
+    const club = this.getClubById(clubId);
+    if (!club || !this.isUserClubAdmin(club)) {
+      return false;
+    }
+
+    const target = club.members.find((m) => m.id === memberId);
+    if (!target || target.role === 'Admin' || target.name.includes('You')) {
+      return false;
+    }
+
+    this.clubs = this.clubs.map((c) => {
+      if (c.id !== clubId) return c;
+      const remaining = c.members.filter((m) => m.id !== memberId);
+      return {
+        ...c,
+        members: remaining,
+        membersCount: Math.max(remaining.length, c.membersCount - 1),
+      };
+    });
+
+    // Deduct the kicked member's points from active competitions so club standings remain fair
+    this.clubChallenges = this.clubChallenges.map((ch) => {
+      if (ch.status !== 'active') return ch;
+      const unit = this.getMetricUnit(ch.metric);
+      const targetPerMember = this.parseTargetPerMember(ch.target, unit);
+      let deductedAmount = 0;
+
+      const nextLeaderboard = ch.leaderboard
+        .filter((entry) => {
+          if (entry.name === target.name && entry.clubName === club.name) {
+            deductedAmount += entry.numericScore;
+            return false;
+          }
+          return true;
+        })
+        .sort((a, b) => b.numericScore - a.numericScore)
+        .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
+
+      if (deductedAmount <= 0 && nextLeaderboard.length === ch.leaderboard.length) {
+        return ch;
+      }
+
+      const nextParticipants = ch.participants.map((p) => {
+        if (p.clubId !== clubId || deductedAmount <= 0) return p;
+        const nextRaw = Math.max(0, Number((p.rawValue - deductedAmount).toFixed(2)));
+        const equalized = nextRaw / Math.max(1, p.membersCountSnapshot);
+        const progress = Math.min(
+          100,
+          Math.max(5, Math.round((equalized / targetPerMember) * 100)),
+        );
+        return {
+          ...p,
+          rawValue: nextRaw,
+          rawScore: this.formatScoreValue(nextRaw, unit),
+          equalizedScore: this.formatEqualizedValue(equalized, unit),
+          progressPercent: progress,
+        };
+      });
+
+      return this.syncLegacyScoreFields({
+        ...ch,
+        participants: nextParticipants,
+        leaderboard: nextLeaderboard,
+      });
+    });
+
+    return true;
+  }
+
+  // # Club Member (US #38 View Other Club Member's Profile)
+  getMemberProfile(clubId: string, memberId: string): ClubMember | undefined {
+    const club = this.getClubById(clubId);
+    return club?.members.find((m) => m.id === memberId);
+  }
+
+  // BCE alias (#33): +getCompetition(string competitionId) : Competition
+  getCompetition(competitionId: string): ClubChallengeMatch | undefined {
+    return this.getClubChallengeById(competitionId);
+  }
+
+  // BCE alias (#43): +searchRivalClubs(string hostId, string keyword) : List<Club>
+  searchRivalClubs(hostClubId: string, query = '', categoryFilter = 'All') {
+    return this.searchChallengeableClubs(hostClubId, query, categoryFilter);
+  }
+
+  // BCE alias (#44): +acceptInvite(string competitionId, string clubId) : Competition
+  acceptInvite(competitionId: string, clubId: string): ClubChallengeMatch | undefined {
+    return this.acceptClubInvite(competitionId, clubId);
+  }
+
+  // BCE alias (#44): +declineInvite(string competitionId, string clubId, string reason) : Competition
+  declineInvite(
+    competitionId: string,
+    clubId: string,
+    reason: string,
+  ): ClubChallengeMatch | undefined {
+    return this.declineClubInvite(competitionId, clubId, reason);
+  }
+
+  // BCE alias (#45): +withdrawInvite(string competitionId) : Competition
+  withdrawInvite(competitionId: string): ClubChallengeMatch | undefined {
+    return this.withdrawCompetition(competitionId);
   }
 
   private getCooldownKey(hostClubId: string, opponentClubId: string): string {

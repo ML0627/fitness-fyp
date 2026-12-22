@@ -1,3 +1,4 @@
+// # Actor: System Admin (Activate Suspended Profile Template)
 // Controller for the Activate Suspended Profile use case.
 
 import { Profile } from '../entity/Profile';

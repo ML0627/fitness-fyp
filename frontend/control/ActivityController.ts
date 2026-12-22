@@ -1,3 +1,4 @@
+// # Actor: Registered User
 // Controller for Use Case #27: Activity Analytics & Workout History
 // Called by: ActivityScreen.tsx
 // Links to: sharedRecordController (RecordController.ts)
@@ -121,5 +122,11 @@ export class ActivityController {
         tag: tagParts.join(' · '),
       };
     });
+  }
+
+  // BCE alias (#27): +getWorkoutHistory(string accountId, string category) : List<WorkoutRecord>
+  getWorkoutHistory(_accountId?: string, category = 'All'): ActivityHistoryItem[] {
+    const items = this.getActivityHistory();
+    return category === 'All' ? items : items.filter((item) => item.category === category);
   }
 }

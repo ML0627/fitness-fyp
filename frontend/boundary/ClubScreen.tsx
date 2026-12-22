@@ -1,3 +1,4 @@
+// # Actor: Registered User / Club Member / Club Admin / Guest (US #28, #31, #41, #43, #51)
 // Boundary Screen for Clubs tab (Use Cases #28 Browse, #29 Join, #30 Leave, #31 Create, #41 Search Competitor Clubs)
 // Controllers used: ClubController, CreateClubController, JoinClubController, LeaveClubController, SearchCompetitorClubsController
 // Navigates to: ClubDetailScreen, ClubMembersScreen, ClubChallengeDetailScreen

@@ -1,3 +1,4 @@
+// # Actor: Registered User (US #26 Receive Workout Reminder Notifications)
 // Boundary Class for Use Case #26: ReceiveNotification
 // Matches UML BCE diagram:
 //   <<Boundary>> ReceiveNotification

@@ -1,3 +1,4 @@
+// # Actor: Registered User / Guest (US #21 Log Out, US #22 Update Account)
 // Boundary Screen for Profile & Settings (Use Case #21 Log Out, links to Use Case #22 Update Account)
 // Opened from: HomeScreen.tsx (top-left user avatar)
 // Controller used: ProfileController.ts

@@ -1,3 +1,4 @@
+// # Actor: System Admin (View / Suspend / Activate Profile Template)
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import {

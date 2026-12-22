@@ -1,3 +1,4 @@
+// # Actor: System Admin (Search User Accounts)
 // Controller for the Search Account use case.
 // Receives keywords from SearchAccountPage and asks the Account entity for matches.
 

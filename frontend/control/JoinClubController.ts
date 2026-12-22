@@ -1,3 +1,4 @@
+// # Actor: Registered User (US #29 Join a Fitness Club)
 // Controller for Use Case #29: Join Fitness Club
 // Called by: ClubScreen.tsx, ClubDetailScreen.tsx
 // Links to: sharedClubController (ClubController.ts)

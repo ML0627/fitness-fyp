@@ -1,3 +1,4 @@
+// # Actor: Registered User / Club Member (US #30 Leave a Fitness Club)
 // Controller for Use Case #30: Leave Fitness Club
 // Called by: ClubScreen.tsx, ClubDetailScreen.tsx
 // Links to: sharedClubController (ClubController.ts)

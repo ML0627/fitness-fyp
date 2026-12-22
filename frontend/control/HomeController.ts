@@ -1,3 +1,4 @@
+// # Actor: Registered User (Home Dashboard Stats)
 // Controller for Home Dashboard
 // Called by: HomeScreen.tsx
 // Entity used: Account.ts

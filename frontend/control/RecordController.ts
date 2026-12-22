@@ -1,3 +1,4 @@
+// # Actor: Registered User / Guest (US #23 Track Workouts, US #50 Guest Preview)
 // Controller for Use Case #23: Record Workout & Health Metrics
 // Supports Outdoor GPS, Indoor Interval/HIIT, Indoor Timed (Yoga/Mobility), Strength, & Swimming
 // Computes fair Effort Points (Points/min, backed by standard MET values), profile-weighted calories,

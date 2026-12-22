@@ -1,3 +1,4 @@
+// # Actor: Registered User
 // Controller for Use Case #24: Generate Personalised Fitness Plan & Advice
 // Computes a tailored weekly schedule, progressive overload by week, safe HR zones,
 // and low-impact adaptations from the user's Account profile + customisable length & targets.
@@ -319,6 +320,19 @@ export const ACTIVITY_DISPLAY_LABELS: Record<ActivityLevel, string> = {
 };
 
 export class GenerateFitnessPlanController {
+  // BCE alias (#24): +getWorkoutPlans(string fitnessGoal, string activityLevel) : GeneratedFitnessPlan
+  getWorkoutPlans(
+    fitnessGoal: FitnessGoal = 'stay_fit',
+    activityLevel: ActivityLevel = 'moderately_active',
+  ): GeneratedFitnessPlan {
+    return this.generatePlan({
+      goal: fitnessGoal,
+      activityLevel,
+      lengthWeeks: 4,
+      currentWeek: 1,
+    });
+  }
+
   // Derive default generation inputs directly from the logged-in Account
   getDefaultsFromAccount(account?: Account): PlanGenerationInput {
     return {

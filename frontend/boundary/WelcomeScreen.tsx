@@ -1,3 +1,4 @@
+// # Actor: Guest (App Landing & Quick Tools Preview)
 // Boundary Screen: Landing / Welcome screen
 // Navigates to: SignUpScreen.tsx, LoginScreen.tsx, or Home (Guest mode)
 import { Ionicons } from '@expo/vector-icons';

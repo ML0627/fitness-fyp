@@ -1,3 +1,4 @@
+// # Actor: Club Member / Guest (US #40 View Club Rules, US #51 Guest Read-Only)
 // Controller for Use Case #40: View Club Rules
 // Called by: ClubDetailScreen.tsx
 // Links to: sharedClubController (ClubController.ts)

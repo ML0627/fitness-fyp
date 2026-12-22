@@ -1,3 +1,4 @@
+// # Actor: Registered User (US #22 Update Account Details)
 // Boundary Screen for Use Case #22: Update Account (Registered User)
 // Opened from: ProfileScreen.tsx ("Edit" button)
 // Controller used: UpdateAccountController.ts (which calls Account.updateAccount in entity/Account.ts)

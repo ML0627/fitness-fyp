@@ -1,3 +1,4 @@
+// # Actor: Registered User
 // Entity for Use Case #26: ReceiveNotification / Smart Reminders
 // Matches UML BCE diagram:
 //   <<Entity>> ReminderNotification
@@ -127,7 +128,12 @@ export class ReminderNotification {
     return new ReminderNotification(dto);
   }
 
-  // Exact UML Entity method: +fetchDueReminders(string accountId) : List<ReminderNotification>
+  // Exact UML Entity method: +getDueReminders(string accountId) : List<ReminderNotification>
+  static async getDueReminders(accountId: string): Promise<ReminderNotification[]> {
+    return ReminderNotification.fetchDueReminders(accountId);
+  }
+
+  // Legacy alias used by ReceiveNotificationController
   static async fetchDueReminders(accountId: string): Promise<ReminderNotification[]> {
     const key = accountId || 'guest';
     if (ReminderNotification.cache[key]) {

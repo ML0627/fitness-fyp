@@ -1,3 +1,4 @@
+// # Actor: System Admin (View & Remove Club Members)
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import {

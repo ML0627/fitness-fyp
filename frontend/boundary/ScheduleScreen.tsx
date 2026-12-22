@@ -1,3 +1,4 @@
+// # Actor: Registered User / Guest (US #24 Workout Plans, US #26 Reminders, US #52 Locked Features)
 // Boundary Screen: Schedule tab (placeholder for Workout Plans #24 & Reminders #26; Guest teaser gate)
 // Opened from: MainTabNavigator ("Schedule" tab)
 import { Ionicons } from '@expo/vector-icons';

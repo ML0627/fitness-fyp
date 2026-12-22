@@ -1,3 +1,4 @@
+// # Actor: System Admin (Suspend User Profile Template)
 // Controller for the Suspend Profile use case.
 // Receives a profileId from ProfileViewPage and asks the Profile entity to suspend it.
 

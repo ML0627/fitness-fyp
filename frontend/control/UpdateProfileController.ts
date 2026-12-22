@@ -1,3 +1,4 @@
+// # Actor: System Admin (Update User Profile Template)
 // Controller for the Update Profile use case.
 // Receives the edited details from UpdateProfilePage and asks the Profile entity to update.
 

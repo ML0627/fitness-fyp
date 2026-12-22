@@ -1,4 +1,6 @@
-// Boundary Screen: View Club Competition (Internal, 1v1 Clash, or Multi-Club Cup), Invite Status, Equalizer & Leaderboard (Use Case #33)
+// # Actor: Registered User / Club Member / Club Admin / Guest
+// Boundary Screen: View Club Competition (Internal, 1v1 Clash, or Multi-Club Cup), Invite Status, Equalizer & Leaderboard
+// Use Cases: #33 View Rankings, #44 Accept/Decline Invites, #45 Withdraw Pending Invite
 // Opened from: ClubScreen.tsx or ClubDetailScreen.tsx
 // Controller used: ClubController.ts (sharedClubController)
 import { Ionicons } from '@expo/vector-icons';
@@ -158,36 +160,6 @@ export default function ClubChallengeDetailScreen(props: Props) {
             refreshChallenge(updated);
           },
         },
-      ],
-    );
-  }
-
-  function handleFlagEntry(participantName: string, clubName: string) {
-    const applyFlag = () => {
-      const updated = sharedClubController.flagLeaderboardEntry(
-        challenge.id,
-        participantName,
-        clubName,
-      );
-      refreshChallenge(updated);
-    };
-
-    if (Platform.OS === 'web') {
-      if (
-        typeof window === 'undefined' ||
-        window.confirm(`Flag and zero out ${participantName}'s score as an outlier?`)
-      ) {
-        applyFlag();
-      }
-      return;
-    }
-
-    Alert.alert(
-      'Flag Suspicious Entry',
-      `Remove ${participantName}'s points from this competition leaderboard?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Flag & Remove', style: 'destructive', onPress: applyFlag },
       ],
     );
   }
@@ -411,7 +383,7 @@ export default function ClubChallengeDetailScreen(props: Props) {
           <Text style={styles.equalizerDesc}>
             • Roster Lock: Scores divide by each club&apos;s locked member count at kickoff (Total ÷ Club Size).
             {'\n'}• Daily Cap: Max {MAX_COMPETITIVE_MINUTES_PER_DAY} active min / {MAX_COMPETITIVE_EFFORT_POINTS_PER_DAY} Effort Points per member per day count toward competitions.
-            {'\n'}• Verification: {challenge.verificationMode === 'strict' ? 'Strict mode — only GPS-verified & Live-Timed workouts count (Manual logs excluded).' : 'Standard mode — all sports count via MET Effort Points with GPS speed sanity checks.'}
+            {'\n'}• Verification: {challenge.verificationMode === 'strict' ? 'Strict mode — only GPS-verified & Live-Timed workouts count.' : 'Standard mode — live workouts earn fair Effort Points (pts/min) with GPS pace & speed checks.'}
           </Text>
         </View>
 
@@ -467,16 +439,6 @@ export default function ClubChallengeDetailScreen(props: Props) {
                   >
                     {entry.score}
                   </Text>
-                  {isHostAdmin && !entry.flagged && entry.numericScore > 0 && (
-                    <Pressable
-                      onPress={() => handleFlagEntry(entry.name, entry.clubName)}
-                      hitSlop={8}
-                      style={styles.flagBtn}
-                    >
-                      <Ionicons name="flag-outline" size={13} color={colors.danger} />
-                      <Text style={styles.flagBtnText}>Flag</Text>
-                    </Pressable>
-                  )}
                 </View>
               </View>
             ))

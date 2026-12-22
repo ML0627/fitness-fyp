@@ -1,3 +1,4 @@
+// # Actor: Guest / Registered User (Auth Entry Screen)
 // Boundary Screen: Sign Up or Login choice screen
 // Navigates to: SignUpScreen.tsx or LoginScreen.tsx
 import { NativeStackScreenProps } from '@react-navigation/native-stack';

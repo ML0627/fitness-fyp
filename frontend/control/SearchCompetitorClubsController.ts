@@ -1,3 +1,4 @@
+// # Actor: Club Member / Club Admin (US #41 Search Competitor Clubs)
 // Controller for Use Case #41: Search for Competitor Clubs
 // Called by: ClubScreen.tsx (search bar)
 // Links to: sharedClubController (ClubController.ts)

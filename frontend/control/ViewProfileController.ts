@@ -1,3 +1,4 @@
+// # Actor: System Admin (View User Profile Template)
 // Controller for the View Profile use case.
 // Receives a profileId from the boundary and asks the Profile entity for the profile.
 

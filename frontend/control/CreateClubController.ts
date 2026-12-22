@@ -1,3 +1,4 @@
+// # Actor: Registered User / Club Owner (US #31 Create Own Fitness Club)
 // Controller for Use Case #31: Create Fitness Club
 // Called by: ClubScreen.tsx (Create Club modal)
 // Links to: sharedClubController (ClubController.ts)

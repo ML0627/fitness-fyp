@@ -1,3 +1,4 @@
+// # Actor: Registered User / System Admin (US #20 Log In — routes by Account.role)
 // Boundary Screen for Use Case #20: Log In (Registered User)
 // Opened from: WelcomeScreen.tsx ("Sign In") or SignUpScreen.tsx ("Log In")
 // Controller used: LoginController.ts (returns Account entity)

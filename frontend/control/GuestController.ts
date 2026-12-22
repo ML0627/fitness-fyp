@@ -1,3 +1,4 @@
+// # Actor: Guest (Use Cases #49 Guest Home & #52 Locked Feature Teasers)
 // Controller for Guest User Mode & Feature Gating (Teaser experience for unregistered users)
 // Called by: HomeScreen, ClubScreen, ClubDetailScreen, ClubMembersScreen, MemberProfileScreen,
 //            RecordScreen, ScheduleScreen, ActivityScreen, ProfileScreen, GuestSignUpModal
@@ -184,6 +185,16 @@ export class GuestController {
   // Return tailored copy for the Sign Up / Log In modal when a guest taps a gated action
   getFeaturePrompt(feature: GuestRestrictedFeature): GuestFeaturePrompt {
     return FEATURE_PROMPTS[feature];
+  }
+
+  // BCE alias (#52): +SignUpPrompt(string featureName) : SignUpPrompt
+  SignUpPrompt(feature: GuestRestrictedFeature): GuestFeaturePrompt {
+    return this.getFeaturePrompt(feature);
+  }
+
+  // BCE alias (#49): +GuestFeatures() : List<Feature>
+  GuestFeatures(): GuestTeaserFeature[] {
+    return this.getHomeTeaserFeatures();
   }
 
   // Features shown on the Guest Home teaser dashboard (mix of try-now and member-only teasers)

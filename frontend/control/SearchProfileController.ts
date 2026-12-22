@@ -1,3 +1,4 @@
+// # Actor: System Admin (Search User Profile Templates)
 // Controller for the Search Profile use case.
 // Receives keywords from SearchProfilePage and asks the Profile entity for matches.
 

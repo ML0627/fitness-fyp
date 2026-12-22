@@ -1,3 +1,4 @@
+// # Actor: Registered User / System Admin (US #20 Log In — checks Account.role)
 // Controller for Use Case #20: Log In (Registered User)
 // Called by: LoginScreen.tsx
 // Entity used: Account.ts

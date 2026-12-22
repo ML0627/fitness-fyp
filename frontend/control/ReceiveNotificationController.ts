@@ -1,3 +1,4 @@
+// # Actor: Registered User (US #26 Receive Workout Reminder Notifications)
 // Controller for Use Case #26: ReceiveNotification / Smart Reminders & Workout Schedules
 // Matches UML BCE diagram:
 //   <<Controller>> ReceiveNotificationController

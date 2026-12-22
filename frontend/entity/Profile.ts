@@ -1,3 +1,5 @@
+// # Actor: System Admin (Use Cases #16-#19 User Profile Permission Templates)
+// Note: Distinct from Registered User fitness profile metrics stored on Account.ts
 import { apiRequest } from '../api';
 
 export interface ProfileParams {

@@ -1,7 +1,8 @@
+// # Actor: Registered User (Use Case #25 Set Personal Fitness Goals & Profile View)
 // Controller for User Profile & Settings
-// Called by: ProfileScreen.tsx
+// Called by: HomeScreen.tsx, ProfileScreen.tsx
 // Entity used: Account.ts
-import { Account } from '../entity/Account';
+import { Account, ActivityLevel, FitnessGoal } from '../entity/Account';
 
 export interface ProfileViewData {
   name: string;
@@ -96,5 +97,16 @@ export class ProfileController {
       pdpaDate: pdpaDateText,
       membershipTier: 'Standard Member',
     };
+  }
+
+  // # Registered User (BCE #25): +saveFitnessProfile(accountId, height, weight, goal) : Account
+  saveFitnessProfile(
+    user: Account,
+    height?: number,
+    weight?: number,
+    fitnessGoal?: FitnessGoal,
+    activityLevel?: ActivityLevel,
+  ): Account {
+    return user.updateFitnessProfile(height, weight, fitnessGoal, activityLevel);
   }
 }

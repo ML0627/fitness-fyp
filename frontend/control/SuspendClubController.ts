@@ -1,3 +1,4 @@
+// # Actor: System Admin (Suspend Fitness Club)
 // Controller for the Suspend Club use case.
 // Receives a clubId from ClubViewPage and asks the Club entity to suspend it.
 

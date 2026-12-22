@@ -1,3 +1,4 @@
+// # Actor: System Admin (View Club Member List)
 // Controller for the View Club Member List use case.
 // Receives a clubId from the boundary and asks ClubMembership for the member list.
 

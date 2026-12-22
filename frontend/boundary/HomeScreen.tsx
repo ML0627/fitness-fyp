@@ -1,3 +1,4 @@
+// # Actor: Registered User / Guest (US #25 Set Fitness Goals, US #49 Guest Home)
 // Boundary Screen: Home tab (Main dashboard)
 // Controller used: HomeController.ts
 // Navigates to: ProfileScreen (top-left avatar), Record tab (recommended workout), WelcomeScreen (logout)

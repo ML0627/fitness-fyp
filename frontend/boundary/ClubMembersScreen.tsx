@@ -1,4 +1,6 @@
-// Boundary Screen: List & search members inside one club (links to Use Cases #38 View Member Profile, #39 Chat Club Member)
+// # Actor: Club Member / Club Admin / Guest
+// Boundary Screen: List, search, chat & kick members inside one club
+// Use Cases: #38 View Member Profile, #39 Chat Club Member, #47 Remove and Kick Suspicious Members (Club Admin)
 // Opened from: ClubScreen.tsx ("Members" tile) or ClubDetailScreen.tsx ("See all")
 // Links to: sharedClubController (ClubController.ts), MemberProfileScreen.tsx, components/MemberChatModal.tsx
 import { Ionicons } from '@expo/vector-icons';
@@ -6,6 +8,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useState } from 'react';
 import {
+  Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -45,6 +49,45 @@ export default function ClubMembersScreen(props: Props) {
   });
   const [query, setQuery] = useState('');
   const [chatMember, setChatMember] = useState<ClubMember | null>(null);
+  const canKickMembers = !isGuest && sharedClubController.isClubAdmin(club);
+
+  function showNotice(title: string, message: string) {
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined') window.alert(message);
+    } else {
+      Alert.alert(title, message);
+    }
+  }
+
+  // # Club Admin (US #47): confirm and kick a suspicious member from the club
+  function handleKickMember(member: ClubMember) {
+    const confirmKick = () => {
+      const removed = sharedClubController.kickMember(club.id, member.id);
+      if (removed) {
+        const latest = sharedClubController.getClubById(club.id);
+        if (latest) {
+          setClub(latest);
+        }
+        showNotice(
+          'Member Removed',
+          `${member.name} has been removed and kicked from ${club.name}. Competition standings have been updated.`,
+        );
+      }
+    };
+
+    const promptMsg = `Remove and kick ${member.name} from ${club.name}? Their points will be removed from active club competitions to keep standings fair.`;
+    if (Platform.OS === 'web') {
+      if (typeof window === 'undefined' || window.confirm(promptMsg)) {
+        confirmKick();
+      }
+      return;
+    }
+
+    Alert.alert('Remove & Kick Member', promptMsg, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove & Kick', style: 'destructive', onPress: confirmKick },
+    ]);
+  }
 
   // Refresh club members when returning to this screen
   useFocusEffect(
@@ -160,6 +203,17 @@ export default function ClubMembersScreen(props: Props) {
               >
                 <Ionicons name="chatbubble-outline" size={16} color={colors.text} />
               </Pressable>
+              {canKickMembers && member.role !== 'Admin' && !member.name.includes('You') && (
+                <Pressable
+                  onPress={() => handleKickMember(member)}
+                  hitSlop={8}
+                  style={styles.kickBtn}
+                  accessibilityLabel={`Kick ${member.name}`}
+                >
+                  <Ionicons name="person-remove-outline" size={14} color={colors.danger} />
+                  <Text style={styles.kickBtnText}>Kick</Text>
+                </Pressable>
+              )}
             </Pressable>
           ))
         )}
@@ -309,6 +363,22 @@ const styles = StyleSheet.create({
     borderColor: '#E5E7EB',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  kickBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    height: 32,
+    borderRadius: 999,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+  },
+  kickBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.danger,
   },
   emptyText: {
     fontSize: 14,

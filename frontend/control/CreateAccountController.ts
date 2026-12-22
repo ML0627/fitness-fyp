@@ -1,4 +1,5 @@
-// Controller for Use Case #43: Create Account (Guest User)
+// # Actor: Guest (US #48 Register an Account with PDPA Consent)
+// Controller for Use Case #48: Create Account (Guest User)
 // Called by: SignUpScreen.tsx
 // Entity used: Account.ts
 import { Account, ActivityLevel, FitnessGoal, Gender } from '../entity/Account';

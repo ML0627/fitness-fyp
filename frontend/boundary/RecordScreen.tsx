@@ -1,3 +1,4 @@
+// # Actor: Registered User / Guest (US #23 Track Workouts, US #50 Guest Preview)
 // Boundary Screen for Use Case #23: Record Workout (Adaptive GPS, HIIT Interval, Indoor Timed, Strength & Swimming)
 // Opened from: MainTabNavigator ("Record" tab) or HomeScreen recommended workout
 // Controllers used: RecordController.ts (sharedRecordController), ClubController.ts, ReceiveNotificationController.ts

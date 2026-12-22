@@ -1,3 +1,4 @@
+// # Actor: System Admin (System Administrator Dashboard — triggered by Account.role === 'admin')
 import { Ionicons } from '@expo/vector-icons';
 import {
   Alert,

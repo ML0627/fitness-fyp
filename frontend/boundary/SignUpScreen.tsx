@@ -1,4 +1,5 @@
-// Boundary Screen for Use Case #43: Create Account (Guest User)
+// # Actor: Guest (US #48 Register an Account with PDPA Consent)
+// Boundary Screen for Use Case #48: Create Account (Guest User)
 // Opened from: WelcomeScreen.tsx ("Create Account") or LoginScreen.tsx
 // Controller used: CreateAccountController.ts (creates Account entity in entity/Account.ts)
 // Modal used: components/PDPAConsentModal.tsx

@@ -1,3 +1,4 @@
+// # Actor: Club Member / Club Admin (US #42 View Competitor Club Profile)
 // Controller for Use Case #42: View Competitor Club Profile & Challenge Club
 // Called by: ClubDetailScreen.tsx
 // Links to: sharedClubController (ClubController.ts)

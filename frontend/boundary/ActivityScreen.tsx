@@ -1,3 +1,4 @@
+// # Actor: Registered User / Guest (US #27 View Workout History; Guest locked teaser)
 // Boundary Screen for Use Case #27: View Workout History & Weekly Activity
 // Opened from: MainTabNavigator ("Activity" tab)
 // Controller used: ActivityController.ts

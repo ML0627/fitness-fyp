@@ -1,3 +1,4 @@
+// # Actor: Registered User / Club Member / Club Admin / Guest (US #29, #30, #40, #42, #46, #51)
 // Boundary Screen for viewing a club's details, rules, community posts, and competitor comparison
 // Use Cases: #29 Join Club, #30 Leave Club, #40 View Club Rules, #42 View Competitor Club & Challenge
 // Opened from: ClubScreen.tsx

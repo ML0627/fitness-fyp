@@ -1,3 +1,4 @@
+// # Actor: System Admin (Activate Suspended Club)
 // Controller for the Activate Suspended Club use case.
 // Receives a clubId from ClubViewPage and asks the Club entity to activate it.
 

@@ -1,3 +1,4 @@
+// # Actor: System Admin (View User Account)
 // Controller for the View Account use case.
 // Receives an accountId from the boundary and asks the Account entity for the account.
 

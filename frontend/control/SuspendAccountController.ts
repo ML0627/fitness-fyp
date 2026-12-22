@@ -1,3 +1,4 @@
+// # Actor: System Admin (Suspend User Account)
 // Controller for the Suspend Account use case.
 // Receives an accountId from AccountViewPage and asks the Account entity to suspend it.
 

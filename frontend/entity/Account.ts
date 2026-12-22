@@ -1,3 +1,5 @@
+// # Actor: Shared (System Admin / Registered User / Club Member / Club Admin / Guest)
+// Unified Account Entity for Use Cases #1-#8 (System Admin), #20-#22, #25, #32 (Registered User), #48-#49, #52 (Guest)
 import { apiRequest, setAuthToken, toDateOnly, fromDateOnly } from '../api';
 
 // char in the Admin class diagram: M = male, F = female, O = other
@@ -145,6 +147,30 @@ export class Account {
   // Only accounts with role === 'admin' open the System Administrator Dashboard
   get isSystemAdmin(): boolean {
     return this.role === 'admin';
+  }
+
+  // # Guest (BCE #48): -pdpaDate : string
+  get pdpaDate(): string | undefined {
+    return this.pdpaAcceptedAt;
+  }
+
+  // # Guest (BCE #49, #52): +checkLogin() : bool
+  checkLogin(): boolean {
+    return this.isLoggedIn;
+  }
+
+  // # Registered User (BCE #25): +updateFitnessProfile(...) : Account
+  updateFitnessProfile(
+    height?: number,
+    weight?: number,
+    fitnessGoal?: FitnessGoal,
+    activityLevel?: ActivityLevel,
+  ): Account {
+    if (height !== undefined) this.height = height;
+    if (weight !== undefined) this.weight = weight;
+    if (fitnessGoal !== undefined) this.fitnessGoal = fitnessGoal;
+    if (activityLevel !== undefined) this.activityLevel = activityLevel;
+    return this;
   }
 
   // ISO date string matching BCE #43 (-createdDate : string)

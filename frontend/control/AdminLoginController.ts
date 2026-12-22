@@ -1,3 +1,4 @@
+// # Actor: System Admin (System Admin Log In — Account.role === 'admin')
 // Credentials are checked by Flask; admin account check uses Profile.isAdmin.
 
 import { Account } from '../entity/Account';

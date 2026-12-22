@@ -1,3 +1,4 @@
+// # Actor: System Admin (Search Fitness Clubs)
 // Controller for the Search Club use case.
 // Receives keywords from SearchClubPage and asks the Club entity for matches.
 

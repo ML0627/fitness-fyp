@@ -1,3 +1,4 @@
+// # Actor: System Admin (View Fitness Club)
 // Controller for the View Club use case.
 // Receives a clubId from the boundary and asks the Club entity for the club.
 

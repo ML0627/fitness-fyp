@@ -1,3 +1,4 @@
+// # Actor: System Admin / Registered User (US #2, US #21 Log Out)
 // Controller for Use Case #2 (System Admin Log Out) & Use Case #21 (Registered User Log Out)
 // Called by: HomeScreen.tsx, ProfileScreen.tsx, AdminDashBoardScreen.tsx
 // Entity used: Account.ts

@@ -1,3 +1,4 @@
+// # Actor: System Admin (Delete Club Membership)
 // Controller for the Delete Club Membership use case.
 // NOTE: not in the supplied diagrams; adjust to match your Remove Member BCE.
 

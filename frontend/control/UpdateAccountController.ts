@@ -1,3 +1,4 @@
+// # Actor: System Admin / Registered User (US #5 Admin Update, US #22 Update Own Account)
 // Controller for the Update Account use case.
 // Receives the edited details from UpdateAccountPage and asks the Account entity to update.
 
