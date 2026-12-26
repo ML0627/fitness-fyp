@@ -6,9 +6,12 @@ import type { LatLng, LiveMapViewProps } from './LiveMapView';
 
 export type { LatLng, LiveMapViewProps };
 
-export default function LiveMapView({ currentLocation }: LiveMapViewProps) {
+export default function LiveMapView({
+  currentLocation,
+  fullBleed = false,
+}: LiveMapViewProps) {
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, fullBleed && styles.containerFullBleed]}>
       <Ionicons name="map-outline" size={28} color={colors.textMuted} />
       <Text style={styles.title}>Google Maps</Text>
       <Text style={styles.sub}>
@@ -32,6 +35,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 16,
     gap: 6,
+  },
+  containerFullBleed: {
+    flex: 1,
+    height: undefined,
+    borderRadius: 0,
+    borderWidth: 0,
   },
   title: {
     fontSize: 15,

@@ -17,6 +17,7 @@ export interface LiveMapViewProps {
   permissionStatus: 'loading' | 'granted' | 'denied';
   isTracking: boolean;
   onRequestPermission: () => void;
+  fullBleed?: boolean; // When true, expands map edge-to-edge to fill the RecordScreen stage
 }
 
 const DEFAULT_REGION: Region = {
@@ -32,6 +33,7 @@ export default function LiveMapView({
   permissionStatus,
   isTracking,
   onRequestPermission,
+  fullBleed = false,
 }: LiveMapViewProps) {
   const mapRef = useRef<MapView | null>(null);
   const hasCenteredRef = useRef(false);
@@ -75,7 +77,7 @@ export default function LiveMapView({
       : 'Locating GPS...';
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, fullBleed && styles.containerFullBleed]}>
       <MapView
         ref={mapRef}
         provider={PROVIDER_GOOGLE}
@@ -148,6 +150,12 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: '#E5E7EB',
     position: 'relative',
+  },
+  containerFullBleed: {
+    flex: 1,
+    height: undefined,
+    borderRadius: 0,
+    borderWidth: 0,
   },
   map: {
     flex: 1,
